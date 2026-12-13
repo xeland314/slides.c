@@ -25,3 +25,4 @@ slides-mingw-w64-x86_64.zip
 slides-linux-x86_64.zip
 run_tests_highlighter
 lexer_*.c
+/slides.1
