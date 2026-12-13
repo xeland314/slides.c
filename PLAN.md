@@ -1,71 +1,34 @@
 # Roadmap
 
-## v0.2.x — Mejoras incrementales (PRs pequeños)
+Solo lo pendiente; lo ya hecho está en el historial de git y en el README.
 
-| # | Rama | Descripción |
-|---|------|-------------|
-| 1 | `feat/export-svg` | Exportar slides a SVG con `--export svg` |
-| 2 | `feat/export-jpg` | Exportar slides a JPEG con `--export jpg` |
-| 3 | `feat/export-gif` | Exportar presentación animada a GIF |
-| 4 | `feat/hide-progress` | Permitir desactivar la barra de progreso |
-| 5 | `feat/transition-ms` | Duración de transición configurable desde frontmatter/CLI |
-| 6 | `feat/user-themes` | Temas personalizables desde frontmatter |
+## Próximo (cambios pequeños)
 
-## v0.3.x — Lenzuelaje
+- **Enlaces Markdown** `[texto](url)`: hoy no se reconocen.
+- **Duración de transición configurable** desde CLI (`--transition-ms`) y frontmatter;
+  `TRANSITION_DEFAULT_MS` está fija en 300 ms.
+- **Ocultar número y barra de progreso** desde CLI o frontmatter; hoy solo con la tecla `N`.
 
-## v0.4.x — Modo kiosk
+## Funcionalidades
 
-- Avance automático de slides cada N segundos
-- Flag `--kiosk` o `--auto-advance`
-- Útil para vitrinas, displays públicos o ferias
+- **Imagen de fondo** por slide o global.
+- **Imágenes a sangre**: `fit=cover` respeta los márgenes; falta poder ocupar toda la slide.
+- **Notas del presentador en una segunda ventana**; hoy solo se imprimen en consola.
+- **Más lenguajes en el resaltado**: Rust, Java (hay C, Python, Go, JS, TS, TSX, HTML, CSS y shell).
+- **Separador horizontal dentro de una slide** (`***`, `___`); `---` ya divide slides.
 
-## v0.5.x — Soporte Wayland
+## Plataformas
 
-- Backend nativo para Wayland (además de X11 y Win32)
-- Sin dependencia de X11 en entornos Wayland-puro
+- **Backend nativo para Wayland**, sin dependencia de X11.
+- **Windows**: pestañas, selector propio y vista de carpeta (`Ctrl+A`), que solo existen en X11.
+  Verificar antes que compila con MinGW: `filepicker.c` y `tabs.c` usan `realpath`.
 
-## v0.6.x - TODO
+## Calidad
 
-Aquí tienes un análisis completo del estado del proyecto y las acciones posibles, ordenadas por prioridad:
-Bugs críticos
-1. Double-free en el backend X11 (src/ui/backend_x11.c:260) — slider_free(s) se llama dentro de backend_run, pero main() también llama slider_free(s) con el mismo puntero después.
-2. Use-after-free en hot reload Win32 (src/ui/backend_win32.c:219) — Durante hot-reload, slider_free(g_slider) se ejecuta mientras WM_TIMER podría estar usando ese puntero.
-3. Memory leak en la caché de imágenes (src/render/render_util.c) — Las superficies Cairo cacheadas nunca se liberan. Cada slider_free acumula más memoria.
-4. export_jpg.c:24-26 — No verifica si cairo_image_surface_get_data retorna NULL antes de leer los datos.
-Code quality
-5. Funciones semipublicas sin declarar en slider.h — parse_line, md_to_markup, theme_default, theme_find se usan en los tests Python pero no están en el header público. Hay que decidir: o se exportan o se remueven de los bindings.
-6. main.c:114-115 — Usa acceso directo a s->font_family en vez de slider_set_font_family().
-7. help.c — Flag --accent duplicado en la ayuda.
-8. Versión hardcodeada — help.c:39 dice v0.2.2 sin macro VERSION.
-9. Falta const correctness en funciones internas como render_table, render_code_block.
-Ports incompletos
-Los ports de Go, Lua, Zig, Dart y Ada solo bindean ~10 de las ~19+ funciones disponibles. Les faltan: slider_export_jpg/svg/pdf/gif, slider_set_color, slider_print_notes, highlighter_highlight, theme_default, theme_find, parse_line, md_to_markup.
-Solo el port de Python está completo.
-Testing gaps
-10. render_transition.c al 0% — Ninguna transición (fade, slide-left/right/up/down) tiene tests.
-11. lexer_py.c al 0% — El lexer de Python sin cobertura.
-12. renderer.c al 41% — Falta cubrir rendering de bullets nivel 2, task lists, num lists, imágenes con ImageConfig (fit, opacity, rotation, radius, alignment).
-13. Sin tests para parse_img_config — fit, width, height, opacity, radius, rotate, align no están testeados.
-14. Sin tests para notes parsing — <!-- notes: ... --> multilinea sin tests unitarios.
-15. Sin tests para hot reload, kiosk mode, o límites del parser (MAX_SLIDES, MAX_LINE_LEN, MAX_COLS).
-Documentación
-16. README.md:271 dice "21 tests" cuando hay 108.
-17. PLAN.md lista features ya implementadas (export-svg, export-jpg) como pendientes.
-18. Ports muestran solo 5 temas en su help text (faltan 6).
-19. slides.1 (man page) referenciado en Makefile pero puede no existir.
-Performance
-20. 7 PangoLayout creados/destruidos por frame (renderer.c:44-50) — Podrían cachearse.
-21. render_pango re-parsea markup en cada llamada — 4KB de stack por línea de texto por frame.
-22. Caché de imágenes fija a 64 slots sin LRU eviction.
-Funcionalidades faltantes
-23. Links Markdown [text](url) — No soportados.
-24. Highlighter solo C/Python — Falta JS, Rust, Go, Java, Shell, etc.
-25. Duración de transición configurable — Mencionada en ideas.md pero TRANSITION_DEFAULT_MS sigue hardcodeada a 300ms.
-26. No hay Wayland backend — Listed en PLAN.md como futuro.
-27. ### y niveles superiores caen a BODY sin warning.
-28. No hay horizontal rule (---, ***, ___) como separador visual dentro de una slide.
+- Declarar en una cabecera `parse_line`, que los tests de Python usan sin que esté en ningún `.h`.
+- Tests de la interfaz (selector, pestañas, menú de temas, vista de carpeta): no hay ninguno.
 
-## v0.7.x - Layouts disenados: cover y end (mini motor de plantillas)
+## Layouts disenados: cover y end (mini motor de plantillas)
 
 Objetivo: replicar la identidad visual de Cover Creator (herramienta web del portfolio
 xeland314.github.io) sin clonar sus 21 templates. Solo 2-3 layouts especiales; todo lo
@@ -100,7 +63,7 @@ Reglas:
    - end: dos lineas del #  separadas por / o campos first/second, descripcion,
      handle.
 3. Tests: slide con directiva produce layout correcto; keys invalidas no crashean;
-   slides normales siguen igual (los 668 tests actuales deben pasar).
+   slides normales siguen igual (los tests actuales deben pasar).
 
 ### Renderer (nuevo src/render/render_layout.c + hook en renderer.c)
 
@@ -135,6 +98,6 @@ Plan de sincronizacion:
 
 - ./slides --palette rose demo-cover.md renderiza portada con badge/titulo/icono/footer.
 - Export png/pdf/svg/gif respetan los layouts nuevos (misma ruta de render).
-- Slides markdown puras quedan pixel-identicas a v0.6.x (regression).
-- make test verde (668 tests + los nuevos de parser/layout).
+- Slides markdown puras quedan pixel-identicas a la version anterior (regression).
+- make test verde (los actuales + los nuevos de parser/layout).
 - make themes regenera themes_data.c desde themes.json sin diffs manuales.
