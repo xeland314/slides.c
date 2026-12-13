@@ -331,4 +331,4 @@ src/
 make test
 ```
 
-Ejecuta 693 tests unitarios y de integración (Python + ctypes sobre `slider.dll` / `libslider.so`).
+Ejecuta 694 tests unitarios y de integración (Python + ctypes sobre `slider.dll` / `libslider.so`).

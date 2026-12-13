@@ -427,7 +427,9 @@ Slider* slider_load(const char *path) {
         mtime = (long long)st.st_mtime;
     }
     
-    FILE *fp = fopen(path, "r");
+    // Binario: en modo texto, ftell/fseek no son fiables en Windows con finales
+    // LF (descuadraba el frontmatter). Los '\r' se recortan al leer cada línea.
+    FILE *fp = fopen(path, "rb");
     if (!fp) { fprintf(stderr, "No se pudo abrir: %s\n", path); return NULL; }
 
     // Evitar cargar archivos vacíos durante escritura temporal

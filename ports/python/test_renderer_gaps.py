@@ -20,6 +20,24 @@ class TestRendererGaps(unittest.TestCase):
         f.close()
         return f.name
 
+    def test_crlf_same_as_lf(self):
+        md = ("---\ntheme: nord\n---\n\n# T\n\n- [a](https://x.y)\n\n```c\nint a;\n"
+              "```\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n---\n\nfin\n")
+        vistos = []
+        for eol in ("\n", "\r\n"):
+            path = self._tmp_md("")
+            with open(path, "wb") as f:
+                f.write(md.replace("\n", eol).encode())
+            s = self.cs.load(path)
+            vistos.append([
+                [(self.cs.test_get_line_type(s, i, j), self.cs.test_get_line_text(s, i, j))
+                 for j in range(self.cs.test_get_nlines(s, i))]
+                for i in range(self.cs.get_count(s))])
+            self.cs.free(s)
+            os.unlink(path)
+        self.assertEqual(len(vistos[0]), 2)
+        self.assertEqual(vistos[0], vistos[1])
+
     def test_bullet_level2_parsed(self):
         path = self._tmp_md("# Title\n\n- Item 1\n  - Sub item\n")
         try:
