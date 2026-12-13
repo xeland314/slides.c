@@ -1,5 +1,6 @@
 #include "render_table.h"
 #include "render_util.h"
+#include "render_links.h"
 #include <string.h>
 
 double render_table(cairo_t *cr, PangoLayout *lay_body,
@@ -23,9 +24,7 @@ double render_table(cairo_t *cr, PangoLayout *lay_body,
         SlideLine *sl = &lines[start + i];
         if (sl->type != LINE_TABLE_ROW) continue;
         for (int c = 0; c < sl->ncols && c < max_cols; c++) {
-            static char markup[MAX_LINE_LEN * 4];
-            md_to_markup(sl->cols[c], markup, sizeof(markup));
-            pango_layout_set_markup(lay_body, markup, -1);
+            layout_set_md(lay_body, sl->cols[c]);
             pango_layout_set_width(lay_body, -1);
             int tw, th;
             pango_layout_get_pixel_size(lay_body, &tw, &th);
@@ -55,9 +54,7 @@ double render_table(cairo_t *cr, PangoLayout *lay_body,
         double row_h = 40.0 * s->font_scale;
         for (int c = 0; c < sl->ncols && c < max_cols; c++) {
             pango_layout_set_width(lay_body, (int)((col_w[c] - 12.0 * s->font_scale) * PANGO_SCALE));
-            static char markup[MAX_LINE_LEN * 4];
-            md_to_markup(sl->cols[c], markup, sizeof(markup));
-            pango_layout_set_markup(lay_body, markup, -1);
+            layout_set_md(lay_body, sl->cols[c]);
             int tw, th;
             pango_layout_get_pixel_size(lay_body, &tw, &th);
             if ((double)th + 16.0 * s->font_scale > row_h) row_h = (double)th + 16.0 * s->font_scale;
@@ -90,13 +87,10 @@ double render_table(cairo_t *cr, PangoLayout *lay_body,
         double cur_text_x = x;
         for (int c = 0; c < sl->ncols && c < max_cols; c++) {
             pango_layout_set_width(lay_body, (int)((col_w[c] - 12.0 * s->font_scale) * PANGO_SCALE));
-            static char markup[MAX_LINE_LEN * 4];
-            md_to_markup(sl->cols[c], markup, sizeof(markup));
-            pango_layout_set_markup(lay_body, markup, -1);
+            layout_set_md(lay_body, sl->cols[c]);
             int tw, th;
             pango_layout_get_pixel_size(lay_body, &tw, &th);
-            cairo_move_to(cr, cur_text_x + 6.0 * s->font_scale, cur_y + (row_h - (double)th) / 2.0);
-            pango_cairo_show_layout(cr, lay_body);
+            layout_show_md(cr, lay_body, sl->cols[c], cur_text_x + 6.0 * s->font_scale, cur_y + (row_h - (double)th) / 2.0);
             cur_text_x += col_w[c];
         }
         cur_y += row_h;

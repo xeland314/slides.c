@@ -37,6 +37,9 @@ Theme menu: a grid with the current slide rendered in every palette. Arrows move
 Enter or click applies, Esc or T closes. If the presentation was opened with custom
 colors (frontmatter or CLI), that base theme is listed first as "personalizado".
 .TP
+.B Left click on a link
+Open a Markdown link (http, https or mailto) with the default application.
+.TP
 .B Picker
 Arrows, PageUp/PageDown, Home/End and Enter navigate and open; typing filters by name;
 Backspace clears the filter or goes to the parent directory; Ctrl+H toggles hidden entries;

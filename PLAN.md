@@ -4,7 +4,6 @@ Solo lo pendiente; lo ya hecho está en el historial de git y en el README.
 
 ## Próximo (cambios pequeños)
 
-- **Enlaces Markdown** `[texto](url)`: hoy no se reconocen.
 - **Duración de transición configurable** desde CLI (`--transition-ms`) y frontmatter;
   `TRANSITION_DEFAULT_MS` está fija en 300 ms.
 - **Ocultar número y barra de progreso** desde CLI o frontmatter; hoy solo con la tecla `N`.

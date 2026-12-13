@@ -1,6 +1,7 @@
 #include "../../slider.h"
 #include "../core/internal.h"
 #include "render_util.h"
+#include "render_links.h"
 #include "render_table.h"
 #include "render_code.h"
 #include "render_transition.h"
@@ -85,6 +86,7 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
         double progress = time_ms / trans_ms;
         progress = progress * progress * (3.0 - 2.0 * progress);
         do_transition(s, s->transition_from, index, cr, win_w, win_h, progress);
+        links_clear();   // a mitad de transición nada es clicable
         return;
     }
 
@@ -96,6 +98,7 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
     double content_w = win_w - MARGIN_X * 2.0;
 
     slide->has_anim = false;
+    links_set_color(s->theme->bullet);
 
     layouts_ensure(cr, s, content_w);
     PangoLayout *lay_title    = lcached[0];
@@ -154,24 +157,19 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
             double t_x = b_x + 25.0 * s->font_scale;
             SET_COLOR(cr, s->theme->accent);
             cairo_set_line_width(cr, 4.0 * s->font_scale);
-            static char markup[MAX_LINE_LEN * 4];
-            md_to_markup(sl->text, markup, sizeof(markup));
-            pango_layout_set_markup(lay_body, markup, -1);
+            layout_set_md(lay_body, sl->text);
             int tw, th;
             pango_layout_get_pixel_size(lay_body, &tw, &th);
             cairo_move_to(cr, b_x, y);
             cairo_line_to(cr, b_x, y + (double)th);
             cairo_stroke(cr);
             SET_COLOR(cr, s->theme->sub);
-            cairo_move_to(cr, t_x, y);
-            pango_cairo_show_layout(cr, lay_body);
+            layout_show_md(cr, lay_body, sl->text, t_x, y);
             y += (double)th + 12.0 * s->font_scale;
             i++; break;
         }
         case LINE_BULLET1: {
-            static char markup[MAX_LINE_LEN * 4];
-            md_to_markup(sl->text, markup, sizeof(markup));
-            pango_layout_set_markup(lay_bullet, markup, -1);
+            layout_set_md(lay_bullet, sl->text);
 
             PangoLayoutIter *iter = pango_layout_get_iter(lay_bullet);
             PangoRectangle logical_rect;
@@ -187,8 +185,7 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
             SET_COLOR(cr, s->theme->body);
             int tw, th;
             pango_layout_get_pixel_size(lay_bullet, &tw, &th);
-            cairo_move_to(cr, MARGIN_X + 22.0 * s->font_scale, y);
-            pango_cairo_show_layout(cr, lay_bullet);
+            layout_show_md(cr, lay_bullet, sl->text, MARGIN_X + 22.0 * s->font_scale, y);
             y += (double)th + 6.0 * s->font_scale;
             i++; break;
         }
@@ -200,9 +197,7 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
             i++; break;
         case LINE_TASK_UNCHECKED:
         case LINE_TASK_CHECKED: {
-            static char markup[MAX_LINE_LEN * 4];
-            md_to_markup(sl->text, markup, sizeof(markup));
-            pango_layout_set_markup(lay_bullet, markup, -1);
+            layout_set_md(lay_bullet, sl->text);
 
             PangoLayoutIter *iter = pango_layout_get_iter(lay_bullet);
             PangoRectangle logical_rect;
@@ -229,15 +224,12 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
             SET_COLOR(cr, s->theme->body);
             int tw, th;
             pango_layout_get_pixel_size(lay_bullet, &tw, &th);
-            cairo_move_to(cr, MARGIN_X + 30.0 * s->font_scale, y);
-            pango_cairo_show_layout(cr, lay_bullet);
+            layout_show_md(cr, lay_bullet, sl->text, MARGIN_X + 30.0 * s->font_scale, y);
             y += (double)th + 6.0 * s->font_scale;
             i++; break;
         }
         case LINE_BULLET2: {
-            static char markup[MAX_LINE_LEN * 4];
-            md_to_markup(sl->text, markup, sizeof(markup));
-            pango_layout_set_markup(lay_bullet2, markup, -1);
+            layout_set_md(lay_bullet2, sl->text);
 
             PangoLayoutIter *iter = pango_layout_get_iter(lay_bullet2);
             PangoRectangle logical_rect;
@@ -257,8 +249,7 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
             SET_COLOR(cr, s->theme->body);
             int tw, th;
             pango_layout_get_pixel_size(lay_bullet2, &tw, &th);
-            cairo_move_to(cr, MARGIN_X + 52.0 * s->font_scale, y);
-            pango_cairo_show_layout(cr, lay_bullet2);
+            layout_show_md(cr, lay_bullet2, sl->text, MARGIN_X + 52.0 * s->font_scale, y);
             y += (double)th + 4.0 * s->font_scale;
             i++; break;
         }

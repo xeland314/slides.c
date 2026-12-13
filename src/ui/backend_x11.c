@@ -1,4 +1,5 @@
 #include "../core/internal.h" // Para WIN_W, WIN_H, etc.
+#include "../render/render_links.h"
 #include "backend.h"
 #include "filegrid.h"
 #include "filepicker.h"
@@ -6,6 +7,7 @@
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <X11/cursorfont.h>
 #include <X11/keysym.h>
 #include <cairo/cairo-xlib.h>
 #include <limits.h>
@@ -14,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -126,6 +129,23 @@ static const char *open_in_tab(TabSet *ts, const char *path,
   return NULL;
 }
 
+// Abre la URL (ya validada por links_hit) en el navegador, sin shell y sin
+// dejar procesos zombi
+static void open_url(const char *url) {
+  fprintf(stderr, "[slides] Abriendo %s\n", url);
+  pid_t pid = fork();
+  if (pid == 0) {
+    if (fork() == 0) {
+      setsid();
+      execlp("xdg-open", "xdg-open", url, (char *)NULL);
+      perror("[slides] xdg-open");
+    }
+    _exit(0);
+  }
+  if (pid > 0)
+    waitpid(pid, NULL, 0);
+}
+
 static void go_prev(Tab *t, Slider *s) {
   if (t->current > 0) {
     s->transition_from = t->current;
@@ -171,7 +191,7 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
                                    WIN_H, 0, 0, 0);
 
   XSelectInput(disp, win,
-               KeyPressMask | ButtonPressMask | StructureNotifyMask |
+               KeyPressMask | ButtonPressMask | PointerMotionMask | StructureNotifyMask |
                    ExposureMask);
   Atom wm_delete = XInternAtom(disp, "WM_DELETE_WINDOW", False);
   XSetWMProtocols(disp, win, &wm_delete, 1);
@@ -208,6 +228,9 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
   double last_click_time = 0;
   int last_click_x = -100, last_click_y = -100;
   int exit_code = 0;
+  int mouse_x = -1, mouse_y = -1;
+  int hand = 0, was_animating = 0;
+  Cursor hand_cursor = XCreateFontCursor(disp, XC_hand2);
 
   if (ts.n == 0) {
     fp_init(&fp, NULL);
@@ -610,6 +633,8 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
           t->overview = 0;
           s->transition_type = TRANS_NONE;
           dirty = 1;
+        } else if (ev.xbutton.button == Button1 && links_hit(bx, by)) {
+          open_url(links_hit(bx, by));
         } else if (ev.xbutton.button == Button1 ||
                    ev.xbutton.button == Button4) {
           go_prev(t, s);
@@ -638,6 +663,10 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
           cr_flip = cairo_create(sfc_screen);
           dirty = 1;
         }
+      }
+      if (ev.type == MotionNotify) {
+        mouse_x = ev.xmotion.x;
+        mouse_y = ev.xmotion.y;
       }
       if (ev.type == Expose) {
         dirty = 1;
@@ -699,7 +728,13 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
     if (mode == MODE_FILES && !dirty && fg_load_next(&fg, win_w, win_h, configure))
       dirty = animating = 1;
 
+    // Fotograma final tras una transición o animación
+    if (was_animating && !animating)
+      dirty = 1;
+    was_animating = animating;
+
     if (dirty) {
+      links_clear();
       if (mode == MODE_FILES) {
         fg_render(&fg, cr, win_w, win_h, tab_is_open, &ts);
       } else if (mode == MODE_PICKER || !t) {
@@ -795,7 +830,9 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
             cairo_scale(cr, t->zoom, t->zoom);
             cairo_translate(cr, -win_w / 2.0, -view_h / 2.0);
           }
+          links_record(1);
           slider_render(s, t->current, cr, win_w, view_h, now);
+          links_record(0);
           cairo_restore(cr);
         }
         cairo_restore(cr);
@@ -808,6 +845,16 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
       cairo_paint(cr_flip);
       XFlush(disp);
       dirty = 0;
+    }
+
+    // Cursor de mano sobre los enlaces
+    if ((links_hit(mouse_x, mouse_y) != NULL) != hand) {
+      hand = !hand;
+      if (hand)
+        XDefineCursor(disp, win, hand_cursor);
+      else
+        XUndefineCursor(disp, win);
+      XFlush(disp);
     }
 
     if (animating)
@@ -829,6 +876,7 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
     XDestroyIC(xic);
   if (xim)
     XCloseIM(xim);
+  XFreeCursor(disp, hand_cursor);
   XCloseDisplay(disp);
 
   return exit_code;

@@ -81,6 +81,12 @@ Soporta `1.`, `a)`, `i)` y variantes similares como marcador inicial de línea.
 - [ ] Tarea pendiente
 ```
 
+### Enlaces
+```markdown
+Más información en [la web](https://example.com) o por [correo](mailto:hola@example.com).
+```
+Se ven subrayados y se abren con clic (ventana y PDF). Solo son clicables `http(s)://` y `mailto:`.
+
 ### Imágenes
 ```markdown
 !nombre_archivo.png
@@ -306,7 +312,6 @@ Cuando un usuario no especifica un color, el tema base provee el valor por defec
 
 ## Qué NO soporta C-Slides
 
-- ❌ **Enlaces** `[texto](url)` — no implementado
 - ❌ **Listas dentro de tablas** — parser lineal no lo soporta  
 - ❌ **HTML inline** — ignorado
 - ❌ **Más de 2 niveles de listas** — solo `-` y `  -`

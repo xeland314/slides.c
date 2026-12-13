@@ -39,6 +39,27 @@ class TestMarkup(unittest.TestCase):
         out = self.cs.md_to_markup("`**no bold**`")
         self.assertEqual(out, "<tt>**no bold**</tt>")
 
+    def test_links(self):
+        casos = {
+            "[texto](https://a.b)": "texto",
+            "ver [**uno**](https://a.b/x_y_z) y [dos](u)": "ver <b>uno</b> y dos",
+            '[t](https://a.b "título")': "t",
+            "[wiki](https://a.b/C_(lang)) fin": "wiki fin",
+            "[a & b](https://a.b?x=1&y=2)": "a &amp; b",
+            "**[negrita](https://a.b)**": "<b>negrita</b>",
+            # no son enlaces: se quedan igual
+            "[ ] tarea": "[ ] tarea",
+            "v[0] (nota)": "v[0] (nota)",
+            "[sin cerrar](https://a.b": "[sin cerrar](https://a.b",
+            "[vacío]()": "[vacío]()",
+            "[](https://a.b)": "[](https://a.b)",
+            "`[código](u)`": "<tt>[código](u)</tt>",
+            "![alt](img.png)": "![alt](img.png)",
+        }
+        for md, esperado in casos.items():
+            with self.subTest(md=md):
+                self.assertEqual(self.cs.md_to_markup(md), esperado)
+
     def test_fuzzing_markup(self):
         tokens = [
             "*",
@@ -54,6 +75,10 @@ class TestMarkup(unittest.TestCase):
             " ",
             "abc",
             "123",
+            "[",
+            "]",
+            "](",
+            ")",
         ]
 
         for i in range(10000):

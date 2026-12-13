@@ -42,6 +42,7 @@ Un presentador de diapositivas minimalista y de alto rendimiento escrito en **C*
 - Bloques de código (fenced) con resaltado de sintaxis
 - Códulo inline (`código`)
 - Énfasis: **bold**, *italic*, ***combinado***
+- Enlaces `[texto](url)`, clicables en la ventana y en el PDF exportado
 
 ### Transiciones entre diapositivas
 - `fade` — Fundido cruzado
@@ -212,7 +213,8 @@ de colores y su uso en frontmatter está en [`docs/colors.md`](docs/colors.md).
 | `→` `←` `↑` `↓` `Enter` | Navegar y aplicar en el menú de temas (`Esc`/`T` cierra) |
 | `Q` | Salir |
 
-Ratón: clic izquierdo/rueda-arriba = anterior, clic derecho/rueda-abajo = siguiente.
+Ratón: clic izquierdo/rueda-arriba = anterior, clic derecho/rueda-abajo = siguiente. Clic izquierdo sobre
+un enlace `http(s)://` o `mailto:` lo abre en el navegador; otros destinos (rutas, `#ancla`) solo se muestran.
 
 El menú de temas (`T`) muestra la diapositiva actual renderizada con cada paleta. Si la presentación
 se abrió con colores personalizados (bloque `colors:` del frontmatter o flags `--bg`, `--title`, …),
@@ -278,6 +280,7 @@ Ver la especificación completa en [`docs/images.md`](docs/images.md).
 ./slides examples/custom_colors.md
 ./slides --palette dracula examples/frontmatter.md
 ./slides examples/img_config.md
+./slides examples/links.md
 ./slides examples/autosplit.md            # README sin separadores '---'
 ./slides --export pdf --export-res 1920x1080 presentacion.md
 ./slides --export gif presentacion.md
@@ -301,6 +304,7 @@ src/
     render_util.c     Utilidades de render + caché de imágenes
     render_table.c    Dibujado de tablas
     render_code.c     Bloques de código con syntax highlighting
+    render_links.c    Enlaces: estilo, zonas clicables y PDF
     render_transition.c  Transiciones entre diapositivas
     export_png.c      Exportación a PNG
     export_jpg.c      Exportación a JPG
@@ -325,4 +329,4 @@ src/
 make test
 ```
 
-Ejecuta 668 tests unitarios y de integración (Python + ctypes sobre `slider.dll` / `libslider.so`).
+Ejecuta 690 tests unitarios y de integración (Python + ctypes sobre `slider.dll` / `libslider.so`).

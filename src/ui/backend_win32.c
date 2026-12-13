@@ -1,8 +1,10 @@
 #include "backend.h"
 #include "../core/internal.h"
+#include "../render/render_links.h"
 #include "thememenu.h"
 #include <windows.h>
 #include <commdlg.h>
+#include <shellapi.h>
 #include <cairo/cairo-win32.h>
 #include <stdio.h>
 #include <sys/stat.h>
@@ -167,6 +169,7 @@ static void render_theme_menu(HDC hdc, int w, int h) {
 
 static void render_frame(HDC hdc, int w, int h) {
     if (!g_slider) return;
+    links_clear();
 
     if (g_tm.open) {
         render_theme_menu(hdc, w, h);
@@ -187,7 +190,9 @@ static void render_frame(HDC hdc, int w, int h) {
 
     cairo_save(cr);
     apply_zoom(cr, w, h);
+    links_record(1);
     slider_render(g_slider, g_current_slide, cr, w, h, get_slide_time_ms());
+    links_record(0);
     cairo_restore(cr);
 
     cairo_destroy(cr);
@@ -249,8 +254,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         }
         if (g_slider) {
             // Redibujar durante animaciones GIF o transiciones activas
-            int in_transition = (g_slider->transition_type != TRANS_NONE &&
-                GetTickCount() - g_slide_start_time < TRANSITION_DEFAULT_MS);
+            // (slider_render pone TRANS_NONE al dibujar el fotograma final)
+            int in_transition = (g_slider->transition_type != TRANS_NONE);
             if (g_slider->slides[g_current_slide].has_anim || in_transition) {
                 InvalidateRect(hwnd, NULL, FALSE);
             }
@@ -310,7 +315,22 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             InvalidateRect(hwnd, NULL, FALSE);
             return 0;
         }
+        const char *url = links_hit((short)LOWORD(lParam), (short)HIWORD(lParam));
+        if (url) {
+            ShellExecuteA(hwnd, "open", url, NULL, NULL, SW_SHOWNORMAL);
+            return 0;
+        }
         navigate_to(g_current_slide - 1, &dirty, hwnd);
+        break;
+    }
+    case WM_SETCURSOR: {
+        // Cursor de mano sobre los enlaces
+        POINT pt;
+        if (LOWORD(lParam) == HTCLIENT && GetCursorPos(&pt) &&
+            ScreenToClient(hwnd, &pt) && links_hit(pt.x, pt.y)) {
+            SetCursor(LoadCursor(NULL, IDC_HAND));
+            return TRUE;
+        }
         break;
     }
     case WM_RBUTTONDOWN: {
