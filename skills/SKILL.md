@@ -251,7 +251,7 @@ También se pueden fijar colores individuales sin usar un tema completo:
 ./slides README.md               # un README sin '---' se auto-divide en slides
 ```
 
-Atajos de pestañas (X11): `Ctrl+O` abrir otro archivo, `Ctrl+Tab` / `Ctrl+Shift+Tab` cambiar,
+Atajos de pestañas (X11): `Ctrl+O` abrir otro archivo, `Ctrl+A` ver en miniatura los `.md` de la carpeta, `Ctrl+Tab` / `Ctrl+Shift+Tab` cambiar,
 `Ctrl+1…9` ir a la pestaña N, `Ctrl+W` cerrar. `Tab` sigue siendo la vista general de slides.
 `T` abre el menú de temas para cambiar la paleta en vivo; si el archivo usa colores personalizados,
 ese tema base aparece primero como "personalizado" para poder volver a él.

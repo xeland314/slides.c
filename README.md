@@ -229,6 +229,7 @@ abiertos desde el selector reciben las mismas opciones de CLI (tema, fuente, col
 | Tecla | Acción |
 | :--- | :--- |
 | `Ctrl+O` | Abrir otro archivo (selector) en una pestaña nueva |
+| `Ctrl+A` | Vista de carpeta: miniaturas de los `.md` de la carpeta actual |
 | `Ctrl+Tab` / `Ctrl+PageDown` | Pestaña siguiente |
 | `Ctrl+Shift+Tab` / `Ctrl+PageUp` | Pestaña anterior |
 | `Ctrl+1` … `Ctrl+9` | Ir a la pestaña N |
@@ -238,6 +239,12 @@ abiertos desde el selector reciben las mismas opciones de CLI (tema, fuente, col
 | (escribir) | Selector: filtrar por nombre |
 | `Ctrl+H` | Selector: mostrar/ocultar archivos ocultos |
 | `Esc` | Selector: limpiar filtro / volver (sale si no hay pestañas) |
+
+La vista de carpeta (`Ctrl+A`) es como la vista general (`Tab`), pero con archivos: muestra la primera
+diapositiva de cada `.md`/`.markdown` de la carpeta del archivo activo, con su número de diapositivas
+y un `●` si ya está abierto. Flechas, `PgUp`/`PgDn`, `Home`/`End` o la rueda para moverse; `Enter` o clic
+para abrirlo en una pestaña (o ir a ella si ya existe); `Esc` o `Ctrl+A` para volver. Para ver otra carpeta,
+navega hasta ella con el selector (`Ctrl+O`) y pulsa `Ctrl+A`.
 
 También con el ratón: clic en una pestaña para activarla, en `×` para cerrarla y en `+` para abrir el selector;
 en el selector, clic para seleccionar y doble clic para abrir. En Windows se usa el diálogo nativo
@@ -304,6 +311,7 @@ src/
     backend_win32.c   Ventana Win32 (nativa)
     backend_x11.c     Ventana X11 (modo presentador + selector + pestañas)
     filepicker.c      Selector de archivos Markdown (Cairo/Pango)
+    filegrid.c        Vista de carpeta con miniaturas (Ctrl+A, X11)
     tabs.c            Pestañas de presentaciones
     thememenu.c       Menú de temas en vivo (tecla T, X11 y Win32)
     help.c            Ayuda (--help / --version)

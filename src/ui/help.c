@@ -9,6 +9,7 @@ void print_help(const char *prog) {
     printf("  T                       Theme menu (arrows/Enter apply, Esc close; custom base theme kept)\n");
     printf("Tab shortcuts (X11):\n");
     printf("  Ctrl+O                  Open another file (picker) in a new tab\n");
+    printf("  Ctrl+A                  Folder view: thumbnails of the .md files in the current folder\n");
     printf("  Ctrl+Tab / Ctrl+PgDn    Next tab\n");
     printf("  Ctrl+Shift+Tab / Ctrl+PgUp  Previous tab\n");
     printf("  Ctrl+1..9               Jump to tab N\n");

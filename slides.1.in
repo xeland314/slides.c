@@ -15,6 +15,11 @@ Several files are opened as tabs.
 .B Ctrl+O
 Open another Markdown file (picker) in a new tab.
 .TP
+.B Ctrl+A
+Folder view: a grid with the first slide of every Markdown file in the folder of the
+active presentation (or the folder shown in the picker). Arrows, PageUp/PageDown and
+Home/End move, Enter or click opens the file in a tab, Esc or Ctrl+A closes.
+.TP
 .BR Ctrl+Tab ", " Ctrl+PageDown
 Next tab.
 .TP

@@ -1,5 +1,6 @@
 #include "../core/internal.h" // Para WIN_W, WIN_H, etc.
 #include "backend.h"
+#include "filegrid.h"
 #include "filepicker.h"
 #include "tabs.h"
 #include <X11/Xatom.h>
@@ -19,7 +20,7 @@
 #define OVERVIEW_COLS 4
 #define DOUBLE_CLICK_MS 400.0
 
-typedef enum { MODE_PRESENTER, MODE_PICKER } Mode;
+typedef enum { MODE_PRESENTER, MODE_PICKER, MODE_FILES } Mode;
 
 static double get_time_ms(void) {
   struct timespec ts;
@@ -102,6 +103,29 @@ static void picker_start_dir(TabSet *ts, char *out, size_t n) {
   snprintf(out, n, "%s", real);
 }
 
+static int tab_is_open(const char *path, void *ctx) {
+  return tabs_find((const TabSet *)ctx, path) >= 0;
+}
+
+// Abre path en una pestaña (o activa la que ya lo tiene). Devuelve NULL si todo
+// fue bien, o el mensaje de error a mostrar.
+static const char *open_in_tab(TabSet *ts, const char *path,
+                               void (*configure)(Slider *)) {
+  int idx = tabs_find(ts, path);
+  if (idx < 0) {
+    if (ts->n >= MAX_TABS)
+      return "Demasiadas pestañas abiertas";
+    Slider *ns = slider_load(path);
+    if (!ns)
+      return "No se pudo cargar el archivo";
+    if (configure)
+      configure(ns);
+    idx = tabs_add(ts, ns, get_time_ms());
+  }
+  activate_tab(ts, idx);
+  return NULL;
+}
+
 static void go_prev(Tab *t, Slider *s) {
   if (t->current > 0) {
     s->transition_from = t->current;
@@ -177,6 +201,9 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
   Mode mode = MODE_PRESENTER;
   FilePicker fp;
   int fp_ready = 0;
+  FileGrid fg;                    // vista de carpeta (Ctrl+A)
+  int fg_ready = 0;
+  Mode fg_back = MODE_PRESENTER;  // modo al que vuelve Esc
   int title_dirty = 1;
   double last_click_time = 0;
   int last_click_x = -100, last_click_y = -100;
@@ -210,6 +237,15 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
         FPResult r = FP_NONE;
         if (ctrl && (ks == XK_h || ks == XK_H)) {
           r = fp_key(&fp, FPK_TOGGLE_HIDDEN, NULL);
+        } else if (ctrl && (ks == XK_a || ks == XK_A)) {
+          // Ver la carpeta del selector como cuadrícula
+          if (fg_ready)
+            fg_free(&fg);
+          fg_init(&fg, fp.dir, NULL);
+          fg_ready = 1;
+          fg_back = MODE_PICKER;
+          mode = MODE_FILES;
+          title_dirty = dirty = 1;
         } else if (ks == XK_Up || ks == XK_KP_Up) r = fp_key(&fp, FPK_UP, NULL);
         else if (ks == XK_Down || ks == XK_KP_Down) r = fp_key(&fp, FPK_DOWN, NULL);
         else if (ks == XK_Prior || ks == XK_KP_Prior) r = fp_key(&fp, FPK_PAGEUP, NULL);
@@ -264,6 +300,55 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
         continue;
       }
 
+      if (mode == MODE_FILES && (ev.type == KeyPress || ev.type == ButtonPress)) {
+        int open_sel = 0, close = 0, to_picker = 0;
+        fg_set_status(&fg, NULL);
+        if (ev.type == KeyPress) {
+          KeySym ks = XLookupKeysym(&ev.xkey, 0);
+          int ctrl = (ev.xkey.state & ControlMask) != 0;
+          if (ctrl && (ks == XK_o || ks == XK_O)) to_picker = 1;
+          else if (ks == XK_Escape || (ctrl && (ks == XK_a || ks == XK_A))) close = 1;
+          else if (ks == XK_Return || ks == XK_KP_Enter || ks == XK_space) open_sel = 1;
+          else if (ks == XK_Right || ks == XK_Tab) fg_move(&fg, 1, 0);
+          else if (ks == XK_Left || ks == XK_ISO_Left_Tab) fg_move(&fg, -1, 0);
+          else if (ks == XK_Down) fg_move(&fg, 0, 1);
+          else if (ks == XK_Up) fg_move(&fg, 0, -1);
+          else if (ks == XK_Next) fg_select(&fg, fg.sel + FILEGRID_COLS * FILEGRID_ROWS);
+          else if (ks == XK_Prior) fg_select(&fg, fg.sel - FILEGRID_COLS * FILEGRID_ROWS);
+          else if (ks == XK_Home) fg_select(&fg, 0);
+          else if (ks == XK_End) fg_select(&fg, fg.n - 1);
+          else if (ks == XK_q) running = 0;
+        } else if (ev.xbutton.button == Button1) {
+          int idx = fg_hit(&fg, win_w, win_h, ev.xbutton.x, ev.xbutton.y);
+          if (idx >= 0) {
+            fg_select(&fg, idx);
+            open_sel = 1;
+          }
+        } else if (ev.xbutton.button == Button3) close = 1;
+        else if (ev.xbutton.button == Button4) fg_move(&fg, 0, -1);
+        else if (ev.xbutton.button == Button5) fg_move(&fg, 0, 1);
+
+        char path[PATH_MAX];
+        if (open_sel && fg_selected_path(&fg, path, sizeof(path))) {
+          const char *err = open_in_tab(&ts, path, configure);
+          fg_set_status(&fg, err);
+          if (!err)
+            mode = MODE_PRESENTER;
+        } else if (to_picker) {
+          if (fp_ready)
+            fp_free(&fp);
+          fp_init(&fp, fg.dir);
+          fp_ready = 1;
+          mode = MODE_PICKER;
+        } else if (close) {
+          mode = fg_back;
+          if (mode == MODE_PRESENTER)
+            activate_tab(&ts, ts.active); // reinicia el temporizador del kiosk
+        }
+        title_dirty = dirty = 1;
+        continue;
+      }
+
       if (ev.type == KeyPress && t) {
         KeySym ks = XLookupKeysym(&ev.xkey, 0);
         int ctrl = (ev.xkey.state & ControlMask) != 0;
@@ -277,6 +362,16 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
           fp_init(&fp, dir[0] ? dir : NULL);
           fp_ready = 1;
           mode = MODE_PICKER;
+          title_dirty = dirty = 1;
+        } else if (ctrl && (ks == XK_a || ks == XK_A)) {
+          char dir[PATH_MAX];
+          picker_start_dir(&ts, dir, sizeof(dir));
+          if (fg_ready)
+            fg_free(&fg);
+          fg_init(&fg, dir[0] ? dir : NULL, base_name(s->filepath));
+          fg_ready = 1;
+          fg_back = MODE_PRESENTER;
+          mode = MODE_FILES;
           title_dirty = dirty = 1;
         } else if (ctrl && (ks == XK_w || ks == XK_W)) {
           tabs_close(&ts, ts.active);
@@ -558,7 +653,9 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
     // Título de ventana
     if (title_dirty) {
       Tab *at = tabs_active(&ts);
-      if (mode == MODE_PICKER || !at)
+      if (mode == MODE_FILES)
+        set_title(disp, win, fg.dir);
+      else if (mode == MODE_PICKER || !at)
         set_title(disp, win, "Abrir archivo");
       else
         set_title(disp, win, base_name(at->s->filepath));
@@ -598,8 +695,14 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
       }
     }
 
+    // Una miniatura por vuelta: la ventana sigue respondiendo mientras cargan
+    if (mode == MODE_FILES && !dirty && fg_load_next(&fg, win_w, win_h, configure))
+      dirty = animating = 1;
+
     if (dirty) {
-      if (mode == MODE_PICKER || !t) {
+      if (mode == MODE_FILES) {
+        fg_render(&fg, cr, win_w, win_h, tab_is_open, &ts);
+      } else if (mode == MODE_PICKER || !t) {
         fp_render(&fp, cr, win_w, win_h);
       } else {
         Slider *s = t->s;
@@ -715,6 +818,8 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
 
   if (fp_ready)
     fp_free(&fp);
+  if (fg_ready)
+    fg_free(&fg);
   tabs_free(&ts);
   cairo_destroy(cr);
   cairo_destroy(cr_flip);
