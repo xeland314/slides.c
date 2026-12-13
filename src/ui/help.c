@@ -31,6 +31,7 @@ void print_help(const char *prog) {
     printf("  --accent <hex>          Accent color (also sets bullet) (e.g. '#7aa2f7')\n");
     printf("  --kiosk <sec>           Auto-advance every N seconds (infinite loop)\n");
     printf("  --auto-advance <sec>    Same as --kiosk\n");
+    printf("  --transition-ms <ms>    Transition duration, 0-10000 (default 300, 0 = instant cut)\n");
     printf("  --num <hex>             Slide number color (e.g. '#565f89')\n");
     printf("  --table-hdr <hex>       Table header background (e.g. '#1a1b26')\n");
     printf("  --table-row <hex>       Table row background (e.g. '#24283b')\n");

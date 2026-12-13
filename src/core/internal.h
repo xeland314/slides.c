@@ -63,6 +63,7 @@ typedef struct {
 
 // ── Transiciones ───────────────────────────────────────────────────────────────
 #define TRANSITION_DEFAULT_MS 300
+#define TRANSITION_MAX_MS     10000
 
 typedef enum {
     TRANS_NONE,
@@ -130,8 +131,14 @@ struct Slider {
     TransitionType transition_type;
     int hide_num;    // 1 = ocultar número de slide y barra de progreso
     int kiosk_interval_ms; // 0 = disabled; auto-advance interval in milliseconds
+    int transition_ms;     // duración de las transiciones (0 = corte instantáneo)
+    int transition_ms_cli; // 1 = fijada con --transition-ms: se conserva al recargar
     int auto_split;        // 1 = se aplicó auto-división (archivo sin separadores '---')
 };
+
+// Lee una duración en ms ("500" o "500ms", de 0 a TRANSITION_MAX_MS).
+// Devuelve 0 y no toca *out si no es válida.
+int parse_transition_ms(const char *str, int *out);
 
 // Cache de imágenes para no recargar en cada frame
 typedef struct {

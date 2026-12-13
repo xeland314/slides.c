@@ -11,6 +11,7 @@
 ## Duración de transición configurable
 - `--transition-ms 500` desde CLI
 - `<!-- transition-duration: 500 -->` por slide o frontmatter
+- ✅ Implementado: CLI + frontmatter (`transition-ms`); falta por slide
 
 ## Auto-avance (modo kiosko)
 - `--autoplay 5` — avanza cada 5 segundos

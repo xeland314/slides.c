@@ -439,6 +439,9 @@ class CSlides:
     def test_get_hide_num(self, slider):
         return self.lib.slider_test_get_hide_num(slider)
 
+    def test_get_transition_ms(self, slider):
+        return self.lib.slider_test_get_transition_ms(slider)
+
     def test_get_kiosk_interval(self, slider):
         return self.lib.slider_test_get_kiosk_interval(slider)
 

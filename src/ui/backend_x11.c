@@ -74,6 +74,10 @@ static int reload_tab(Tab *t) {
   new_s->font_scale = s->font_scale;
   new_s->kiosk_interval_ms = s->kiosk_interval_ms;
   new_s->hide_num = s->hide_num;
+  if (s->transition_ms_cli) {
+    new_s->transition_ms = s->transition_ms;
+    new_s->transition_ms_cli = 1;
+  }
   slider_free(s);
   t->s = new_s;
   int n = slider_get_count(new_s);
@@ -707,7 +711,7 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
       int n_slides = slider_get_count(s);
       double elapsed = get_time_ms() - t->slide_start_time;
       animating = s->slides[t->current].has_anim ||
-                  elapsed < TRANSITION_DEFAULT_MS || t->overview;
+                  elapsed < s->transition_ms || t->overview;
       if (animating)
         dirty = 1;
       // Avance automático (modo kiosk)

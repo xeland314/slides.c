@@ -12,12 +12,13 @@ static const char *palette_name = NULL;
 static const char *font_family = NULL;
 static double font_scale = -1.0;
 static int kiosk_seconds = 0;
+static int transition_ms = -1;
 static const char *color_bg = NULL, *color_title = NULL, *color_sub = NULL, *color_text = NULL, *color_bullet = NULL;
 static const char *color_accent = NULL, *color_num = NULL;
 static const char *color_table_hdr = NULL, *color_table_row = NULL, *color_table_alt = NULL, *color_table_bdr = NULL;
 static const char *color_code_bg = NULL, *color_code_txt = NULL, *color_code_kw = NULL, *color_code_com = NULL, *color_code_str = NULL, *color_code_sym = NULL;
 
-// Aplica las opciones de CLI (tema, fuente, colores, kiosk) a un Slider.
+// Aplica las opciones de CLI (tema, fuente, colores, kiosk, transición) a un Slider.
 // También se usa para los archivos abiertos luego desde el selector.
 static void apply_cli_overrides(Slider *s) {
     if (palette_name) slider_set_theme(s, palette_name);
@@ -30,6 +31,10 @@ static void apply_cli_overrides(Slider *s) {
     if (color_bullet) slider_set_color(s, "bullet", color_bullet);
     if (color_accent) slider_set_color(s, "accent", color_accent);
     if (kiosk_seconds > 0) s->kiosk_interval_ms = kiosk_seconds * 1000;
+    if (transition_ms >= 0) {
+        s->transition_ms = transition_ms;
+        s->transition_ms_cli = 1;
+    }
     if (color_num) slider_set_color(s, "num", color_num);
     if (color_table_hdr) slider_set_color(s, "table-hdr", color_table_hdr);
     if (color_table_row) slider_set_color(s, "table-row", color_table_row);
@@ -99,6 +104,14 @@ int main(int argc, char *argv[]) {
             if (i + 1 < argc) color_accent = argv[++i];
         } else if (strcmp(argv[i], "--kiosk") == 0 || strcmp(argv[i], "--auto-advance") == 0) {
             if (i + 1 < argc) kiosk_seconds = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "--transition-ms") == 0) {
+            const char *val = (i + 1 < argc) ? argv[++i] : "";
+            if (!parse_transition_ms(val, &transition_ms)) {
+                fprintf(stderr, "Error: --transition-ms espera un valor en ms de 0 a %d (recibido: '%s')\n",
+                        TRANSITION_MAX_MS, val);
+                free(md_paths);
+                return 1;
+            }
         } else if (strcmp(argv[i], "--num") == 0 || strcmp(argv[i], "--number") == 0) {
             if (i + 1 < argc) color_num = argv[++i];
         } else if (strcmp(argv[i], "--table-hdr") == 0) {

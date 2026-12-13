@@ -80,7 +80,7 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
 
     TransitionType trans_type = s->transition_type;
     if (trans_type == TRANS_NONE) trans_type = s->slides[index].transition;
-    double trans_ms = TRANSITION_DEFAULT_MS;
+    double trans_ms = s->transition_ms;
 
     if (trans_type != TRANS_NONE && time_ms < trans_ms && s->transition_from != index) {
         double progress = time_ms / trans_ms;

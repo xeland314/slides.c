@@ -410,6 +410,16 @@ static int autosplit_antes(Slider *s, int *n, AutoSplit *as, SlideLine *ln, int 
     return 1;
 }
 
+int parse_transition_ms(const char *str, int *out) {
+    char *end;
+    long v = strtol(str, &end, 10);
+    if (end == str) return 0;
+    if (strcmp(end, "ms") == 0) end += 2;
+    if (*end || v < 0 || v > TRANSITION_MAX_MS) return 0;
+    *out = (int)v;
+    return 1;
+}
+
 Slider* slider_load(const char *path) {
     struct stat st;
     long long mtime = 0;
@@ -435,6 +445,7 @@ Slider* slider_load(const char *path) {
     theme_assign(s, theme_default());
     strncpy(s->font_family, "Inter", sizeof(s->font_family) - 1);
     s->font_scale = 1.0;
+    s->transition_ms = TRANSITION_DEFAULT_MS;
     strncpy(s->filepath, path, sizeof(s->filepath) - 1);
     s->last_mtime = mtime;
 
@@ -466,6 +477,10 @@ Slider* slider_load(const char *path) {
                     } else if (strcmp(key, "scale") == 0 || strcmp(key, "font-scale") == 0) {
                         double sc = atof(val);
                         if (sc > 0.1) s->font_scale = sc;
+                    } else if (strcmp(key, "transition-ms") == 0) {
+                        if (!parse_transition_ms(val, &s->transition_ms))
+                            fprintf(stderr, "\033[1;33m[LINTER WARNING] %s: transition-ms inválido '%s' (0-%d); se usa %d\033[0m\n",
+                                    path, val, TRANSITION_MAX_MS, s->transition_ms);
                     } else if (strcmp(key, "autosplit") == 0) {
                         autosplit_pref = !(strcmp(val, "false") == 0 ||
                                            strcmp(val, "off") == 0 ||
@@ -1017,6 +1032,10 @@ int slider_test_get_hide_num(Slider *s) {
 
 int slider_test_get_kiosk_interval(Slider *s) {
     return s ? s->kiosk_interval_ms : -1;
+}
+
+int slider_test_get_transition_ms(Slider *s) {
+    return s ? s->transition_ms : -1;
 }
 
 int slider_test_get_auto_split(Slider *s) {

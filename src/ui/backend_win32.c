@@ -238,6 +238,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         new_s->font_scale = g_slider->font_scale;
                         new_s->kiosk_interval_ms = g_slider->kiosk_interval_ms;
                         new_s->hide_num = g_slider->hide_num;
+                        if (g_slider->transition_ms_cli) {
+                            new_s->transition_ms = g_slider->transition_ms;
+                            new_s->transition_ms_cli = 1;
+                        }
 
                         slider_free(g_slider);
                         g_slider = new_s;

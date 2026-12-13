@@ -145,7 +145,7 @@ scale: 1.2
 # Primera slide
 ...
 ```
-Claves disponibles: `theme`/`palette`, `font`/`font-family`, `scale`/`font-scale`, `colors:`
+Claves disponibles: `theme`/`palette`, `font`/`font-family`, `scale`/`font-scale`, `transition-ms` (duración de las transiciones), `colors:`
 (bloque con colores individuales) y `autosplit: auto|false` (ver auto-división arriba).
 Los flags de la CLI (`-p`, `-f`, `-s`, etc.) sobrescriben lo definido en el frontmatter.
 ⚠️ El primer bloque `---...---` del archivo se interpreta como frontmatter, no como
@@ -290,6 +290,7 @@ Los flags de tema/colores de la CLI se aplican también a los archivos abiertos 
 | `--bullet / --num / --table-hdr / --table-row / --table-alt / --table-bdr <hex>` | Colores de tabla |
 | `--code-bg / --code-txt / --code-kw / --code-com / --code-str / --code-sym <hex>` | Colores de código |
 | `--kiosk <sec>` / `--auto-advance <sec>` | Avance automático cada N segundos (loop infinito) |
+| `--transition-ms <ms>` | Duración de las transiciones, 0-10000 (por defecto 300; 0 = corte instantáneo) |
 | `[archivo.md ...]` | Uno o varios archivos (pestañas); sin archivos abre el selector |
 | `-v, --version` / `-h, --help` | Versión / ayuda |
 

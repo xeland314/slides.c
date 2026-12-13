@@ -231,6 +231,70 @@ class TestTransitions(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def _ms(self, frontmatter):
+        path = self._tmp_md("---\n" + frontmatter + "\n---\n\n# S1\n\n---\n\n"
+                            "<!-- transition: fade -->\n# S2\n")
+        try:
+            s = self.cs.load(path)
+            ms = self.cs.test_get_transition_ms(s)
+            self.cs.free(s)
+            return ms
+        finally:
+            os.unlink(path)
+
+    def test_transition_ms_frontmatter(self):
+        casos = {
+            "theme: nord": 300,
+            "transition-ms: 800": 800,
+            "transition-ms: 800ms": 800,
+            "transition-ms: 0": 0,
+            "transition-ms: 10000": 10000,
+            # inválidos: se queda el valor por defecto
+            "transition-ms: 10001": 300,
+            "transition-ms: -5": 300,
+            "transition-ms: rápido": 300,
+            "transition-ms: 1.5s": 300,
+            "transition-ms:": 300,
+        }
+        for fm, esperado in casos.items():
+            with self.subTest(fm=fm):
+                self.assertEqual(self._ms(fm), esperado)
+
+    def test_transition_ms_changes_when_it_ends(self):
+        """A los 500 ms, la transición sigue activa solo si dura más"""
+        for ms, activa in ((300, False), (800, True)):
+            with self.subTest(ms=ms):
+                path = self._tmp_md(f"---\ntransition-ms: {ms}\n---\n\n# S1\n\n---\n\n"
+                                    "<!-- transition: fade -->\n# S2\n")
+                s = self.cs.load(path)
+                os.unlink(path)
+                self.cs.test_set_transition_from(s, 0)
+                self.cs.test_set_transition_type(s, TransitionType.FADE)
+                sfc = create_image_surface(400, 300)
+                cr = create_context(sfc)
+                self.cs.render_slide(s, 1, cr, 400, 300, 500.0)
+                fin = self.cs.test_get_transition_type(s)
+                self.assertEqual(fin, TransitionType.FADE if activa else TransitionType.NONE)
+                destroy_context(cr)
+                destroy_surface(sfc)
+                self.cs.free(s)
+
+    def test_transition_ms_gif_export(self):
+        """Más duración = más fotogramas; 0 no añade ninguno"""
+        sizes = []
+        for ms in (0, 300, 1000):
+            path = self._tmp_md(f"---\ntransition-ms: {ms}\n---\n\n# S1\n\n---\n\n"
+                                "<!-- transition: fade -->\n# S2\n")
+            out = path + ".gif"
+            s = self.cs.load(path)
+            self.assertEqual(self.cs.export_gif(s, out, 160, 120), 0)
+            self.cs.free(s)
+            with open(out, "rb") as f:
+                sizes.append(f.read().count(b"\x21\xf9\x04"))
+            os.unlink(path)
+            os.unlink(out)
+        self.assertEqual(sizes, [30, 35, 45])
+
 
 if __name__ == "__main__":
     unittest.main()

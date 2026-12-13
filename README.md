@@ -51,7 +51,7 @@ Un presentador de diapositivas minimalista y de alto rendimiento escrito en **C*
 - `slide-up` — Entrada desde abajo
 - `slide-down` — Entrada desde arriba
 - `none` — Corte instantáneo
-- Duración: 300ms con easing smoothstep
+- Duración: 300ms por defecto, configurable con `--transition-ms` o `transition-ms:` en frontmatter (0-10000, `0` = instantáneo); easing smoothstep
 - Configurables por slide via `<!-- transition: tipo -->`
 
 ### Temas visuales (11 integrados)
@@ -76,6 +76,7 @@ Configuración incrustada al inicio del archivo:
 theme: dracula
 font: JetBrains Mono
 scale: 1.2
+transition-ms: 500
 colors:
   bg: "#0f0f23"
   title: "#ff6b6b"
@@ -186,6 +187,7 @@ man slides
 | `-sl, --slide <num>` | Slide específico para exportar (0-index, para png/svg/jpg) |
 | `--kiosk <sec>` | Avance automático cada N segundos (bucle infinito) |
 | `--auto-advance <sec>` | Igual que --kiosk |
+| `--transition-ms <ms>` | Duración de las transiciones, 0-10000 (por defecto 300; 0 = corte instantáneo) |
 | `--bg`, `--title`, `--sub`, … | 17 colores vía CLI (ver [`docs/colors.md`](docs/colors.md)) |
 | `-v, --version` | Versión |
 | `-h, --help` | Ayuda |
@@ -226,7 +228,7 @@ conserva en la recarga en caliente y es independiente en cada pestaña. Funciona
 Si ejecutas `./slides` sin archivo, aparece un selector de archivos Markdown (`.md`, `.markdown`)
 dentro de la propia ventana. Puedes abrir varias presentaciones a la vez como pestañas; la barra
 de pestañas aparece cuando hay 2 o más abiertas (y no estás en pantalla completa). Los archivos
-abiertos desde el selector reciben las mismas opciones de CLI (tema, fuente, colores, kiosk).
+abiertos desde el selector reciben las mismas opciones de CLI (tema, fuente, colores, kiosk, transición).
 
 | Tecla | Acción |
 | :--- | :--- |
@@ -329,4 +331,4 @@ src/
 make test
 ```
 
-Ejecuta 690 tests unitarios y de integración (Python + ctypes sobre `slider.dll` / `libslider.so`).
+Ejecuta 693 tests unitarios y de integración (Python + ctypes sobre `slider.dll` / `libslider.so`).

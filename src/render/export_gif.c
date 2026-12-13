@@ -31,9 +31,9 @@ int slider_export_gif(Slider *s, const char *path, int w, int h) {
 
     int fps = 15;
     int hold_frames = fps;
-    int trans_ms = TRANSITION_DEFAULT_MS;
+    int trans_ms = s->transition_ms;
     int trans_frames = (int)(trans_ms / 1000.0 * fps + 0.5);
-    if (trans_frames < 1) trans_frames = 1;
+    if (trans_frames < 1 && trans_ms > 0) trans_frames = 1;
     int delay_cs = 100 / fps;
 
     cairo_surface_t *sfc = cairo_image_surface_create(CAIRO_FORMAT_RGB24, w, h);

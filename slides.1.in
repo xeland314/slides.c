@@ -56,6 +56,10 @@ Set the font family (e.g. 'Arial', 'JetBrains Mono').
 .BR \-s ", " \-\-font-scale " \fInum\fR"
 Scale the font size (e.g. 1.2).
 .TP
+.BR \-\-transition\-ms " \fIms\fR"
+Transition duration in milliseconds, from 0 (instant cut) to 10000. Default: 300.
+Overrides the \fBtransition-ms\fR frontmatter key.
+.TP
 .BR \-e ", " \-\-export " \fItype\fR"
 Export slides to the specified format. Supported types:
 .RS
