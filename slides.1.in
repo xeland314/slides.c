@@ -1,4 +1,4 @@
-.TH SLIDES 1 "July 2026" "c-slides v@VERSION@" "User Commands"
+.TH SLIDES 1 "December 2026" "c-slides v@VERSION@" "User Commands"
 .SH NAME
 slides \- markdown-to-slides presentation tool
 .SH SYNOPSIS
