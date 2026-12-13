@@ -21,7 +21,6 @@ Solo lo pendiente; lo ya hecho está en el historial de git y en el README.
 
 - **Backend nativo para Wayland**, sin dependencia de X11.
 - **Windows**: pestañas, selector propio y vista de carpeta (`Ctrl+A`), que solo existen en X11.
-  Verificar antes que compila con MinGW: `filepicker.c` y `tabs.c` usan `realpath`.
 
 ## Calidad
 

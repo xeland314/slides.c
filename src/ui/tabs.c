@@ -1,4 +1,5 @@
 #include "tabs.h"
+#include "pathutil.h"
 #include "../core/internal.h"
 #include <limits.h>
 #include <pango/pangocairo.h>
@@ -21,7 +22,7 @@ void tabs_free(TabSet *ts) {
 
 static void canon(const char *path, char *out, size_t n) {
     char r[PATH_MAX];
-    if (realpath(path, r)) snprintf(out, n, "%s", r);
+    if (path_real(path, r)) snprintf(out, n, "%s", r);
     else snprintf(out, n, "%s", path);
 }
 

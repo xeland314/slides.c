@@ -1,4 +1,5 @@
 #include "filepicker.h"
+#include "pathutil.h"
 #include <dirent.h>
 #include <pango/pangocairo.h>
 #include <stdio.h>
@@ -109,7 +110,7 @@ static int read_dir(FilePicker *fp, const char *path) {
 /* Navega a un directorio; si 'select_name' no es NULL, lo deja seleccionado */
 static void goto_dir(FilePicker *fp, const char *path, const char *select_name) {
     char real[PATH_MAX];
-    if (!realpath(path, real)) {
+    if (!path_real(path, real)) {
         snprintf(fp->status, sizeof(fp->status), "Ruta inválida: %s", path);
         return;
     }
@@ -132,7 +133,7 @@ void fp_init(FilePicker *fp, const char *start_dir) {
     const char *dir = start_dir;
     if (!dir || !*dir) dir = getcwd(cwd, sizeof(cwd)) ? cwd : "/";
     char real[PATH_MAX];
-    if (!realpath(dir, real)) snprintf(real, sizeof(real), "/");
+    if (!path_real(dir, real)) snprintf(real, sizeof(real), "/");
     if (read_dir(fp, real) != 0) read_dir(fp, "/");
     fp->status[0] = '\0';
     fp->row_h = ROW_H;
