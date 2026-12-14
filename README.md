@@ -303,7 +303,8 @@ src/
     internal.h        Estructuras internas (Slide, Slider, Theme)
   render/
     renderer.c        Motor Cairo/Pango (solo slider_render)
-    render_util.c     Utilidades de render + caché de imágenes
+    render_util.c     Utilidades de render (layouts, markup)
+    image_cache.c     Caché de imágenes y GIF fotograma a fotograma
     render_table.c    Dibujado de tablas
     render_code.c     Bloques de código con syntax highlighting
     render_links.c    Enlaces: estilo, zonas clicables y PDF
@@ -331,4 +332,11 @@ src/
 make test
 ```
 
-Ejecuta 694 tests unitarios y de integración (Python + ctypes sobre `slider.dll` / `libslider.so`).
+Ejecuta 702 tests unitarios y de integración (Python + ctypes sobre `slider.dll` / `libslider.so`).
+
+```bash
+make bench
+```
+
+Mide memoria (modelo, heap, pico de RSS) y tiempos de carga, dibujo y transición
+con presentaciones sintéticas (solo Linux).

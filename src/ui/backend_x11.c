@@ -710,8 +710,9 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
       Slider *s = t->s;
       int n_slides = slider_get_count(s);
       double elapsed = get_time_ms() - t->slide_start_time;
-      animating = s->slides[t->current].has_anim ||
-                  elapsed < s->transition_ms || t->overview;
+      // La vista general es estática: solo se redibuja cuando algo cambia
+      animating = !t->overview && (s->slides[t->current].has_anim ||
+                                   elapsed < s->transition_ms);
       if (animating)
         dirty = 1;
       // Avance automático (modo kiosk)

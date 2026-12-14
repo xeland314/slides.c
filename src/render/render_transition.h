@@ -8,4 +8,7 @@
 void do_transition(Slider *s, int from_idx, int to_idx, cairo_t *cr,
                    int win_w, int win_h, double progress);
 
+/* Libera las superficies de la última transición */
+void transition_cache_free(void);
+
 #endif

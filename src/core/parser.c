@@ -1,6 +1,8 @@
 #include "../../slider.h"
 #include "internal.h"
 #include "../render/render_util.h"
+#include "../render/image_cache.h"
+#include "../render/render_transition.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,7 +55,7 @@ static int is_table_sep2(const char *line) {
     return has_dash;
 }
 
-void parse_line(const char *raw, SlideLine *out) {
+void parse_line(const char *raw, ParsedLine *out) {
     char buf[MAX_LINE_LEN];
     strncpy(buf, raw, MAX_LINE_LEN - 1);
     buf[MAX_LINE_LEN - 1] = '\0';
@@ -302,20 +304,103 @@ typedef struct {
     char     fence_lang[MAX_LINE_LEN];     // info del bloque ``` abierto
 } AutoSplit;
 
-static void slideline_free(SlideLine *ln) {
-    free(ln->cols);
-    free(ln->img_cfg);
-    ln->cols = NULL;
-    ln->img_cfg = NULL;
+// ── Memoria del modelo ────────────────────────────────────────────────────────
+
+#define ARENA_BLOCK 4096
+
+struct ArenaBlock {
+    ArenaBlock *next;
+    size_t used, cap;
+    _Alignas(double) char data[];
+};
+
+static void *arena_alloc(Slider *s, size_t size, size_t align) {
+    ArenaBlock *b = s->arena;
+    size_t at = b ? (b->used + align - 1) & ~(align - 1) : 0;
+    if (!b || at + size > b->cap) {
+        size_t cap = ARENA_BLOCK - sizeof(ArenaBlock);
+        if (cap < size) cap = size;
+        b = malloc(sizeof(ArenaBlock) + cap);
+        if (!b) return NULL;
+        b->next = s->arena;
+        b->cap = cap;
+        s->arena = b;
+        at = 0;
+    }
+    b->used = at + size;
+    return b->data + at;
 }
 
-// Almacena ln al final de sl (toma posesión de ln). Devuelve 0 si no cabe.
-static int slide_store(Slide *sl, SlideLine *ln, AutoSplit *as) {
+static const char *arena_str(Slider *s, const char *str) {
+    if (!*str) return "";
+    size_t n = strlen(str) + 1;
+    char *p = arena_alloc(s, n, 1);
+    return p ? memcpy(p, str, n) : "";
+}
+
+// Asegura que exista la diapositiva i (vacía). Invalida los punteros a Slide.
+static int slides_reserve(Slider *s, int i) {
+    if (i < s->cap_slides) return 1;
+    int cap = s->cap_slides ? s->cap_slides * 2 : 8;
+    Slide *p = realloc(s->slides, cap * sizeof(Slide));
+    if (!p) return 0;
+    memset(p + s->cap_slides, 0, (cap - s->cap_slides) * sizeof(Slide));
+    s->slides = p;
+    s->cap_slides = cap;
+    return 1;
+}
+
+// Añade txt a las notas (o las sustituye si append es 0); do_trim recorta espacios.
+static void notes_put(Slide *sl, const char *txt, int len, int append, int do_trim) {
+    int cur = append && sl->notes ? (int)strlen(sl->notes) : 0;
+    if (cur + len < MAX_NOTES_LEN) {
+        char *p = realloc(sl->notes, cur + len + 1);
+        if (!p) return;
+        memcpy(p + cur, txt, len);
+        p[cur + len] = '\0';
+        sl->notes = p;
+    }
+    if (do_trim && sl->notes) {
+        char *t = trim(sl->notes);
+        if (t != sl->notes) memmove(sl->notes, t, strlen(t) + 1);
+    }
+}
+
+static void parsedline_free(ParsedLine *ln) {
+    free(ln->cols);
+    ln->cols = NULL;
+}
+
+// Compacta ln en la arena y la añade a sl (libera ln). Devuelve 0 si no cabe.
+static int slide_store(Slider *s, Slide *sl, ParsedLine *ln, AutoSplit *as) {
     if (sl->nlines >= MAX_LINES) {
-        slideline_free(ln);
+        parsedline_free(ln);
         return 0;
     }
-    sl->lines[sl->nlines++] = *ln;
+    if (sl->nlines >= sl->cap_lines) {
+        int cap = sl->cap_lines ? sl->cap_lines * 2 : 8;
+        SlideLine *p = realloc(sl->lines, cap * sizeof(SlideLine));
+        if (!p) { parsedline_free(ln); return 0; }
+        sl->lines = p;
+        sl->cap_lines = cap;
+    }
+    SlideLine *out = &sl->lines[sl->nlines++];
+    *out = (SlideLine){ .type = ln->type };
+    out->text = arena_str(s, ln->text);
+    out->marker = arena_str(s, ln->marker);
+    if (ln->cols && ln->ncols > 0) {
+        out->cols = arena_alloc(s, ln->ncols * sizeof(char *), sizeof(char *));
+        if (out->cols) {
+            out->ncols = ln->ncols;
+            for (int c = 0; c < ln->ncols; c++) out->cols[c] = arena_str(s, ln->cols[c]);
+        }
+    }
+    if (ln->img_cfg) {
+        ImageConfig *cfg = arena_alloc(s, sizeof(*cfg), _Alignof(ImageConfig));
+        if (cfg) *cfg = *ln->img_cfg;
+        out->img_cfg = cfg;
+    }
+    parsedline_free(ln);
     if (ln->type != LINE_EMPTY) {
         as->count++;
         as->at_start = 0;
@@ -327,21 +412,19 @@ static int slide_store(Slide *sl, SlideLine *ln, AutoSplit *as) {
 
 // Crea la diapositiva automática siguiente a la actual. Devuelve 0 si se alcanzó MAX_SLIDES.
 static int autosplit_nueva(Slider *s, int *n, AutoSplit *as, const char *subtitulo) {
-    if (*n + 1 >= MAX_SLIDES) return 0;
+    if (*n + 1 >= MAX_SLIDES || !slides_reserve(s, *n + 1)) return 0;
     (*n)++;
     Slide *sl = &s->slides[*n];
-    sl->nlines = 0;
-    sl->transition = TRANS_NONE;
     as->count = 0;
     as->pending_break = 0;
     as->last_type = LINE_EMPTY;
     as->last_content = LINE_EMPTY;
     if (subtitulo) {
-        SlideLine ln;
+        ParsedLine ln;
         memset(&ln, 0, sizeof(ln));
         ln.type = LINE_SUBTITLE;
         strncpy(ln.text, subtitulo, MAX_LINE_LEN - 1);
-        slide_store(sl, &ln, as);
+        slide_store(s, sl, &ln, as);
     }
     as->at_start = 1;
     return 1;
@@ -349,7 +432,7 @@ static int autosplit_nueva(Slider *s, int *n, AutoSplit *as, const char *subtitu
 
 // Decide si ln debe abrir una diapositiva nueva antes de almacenarse.
 // Devuelve 0 si la línea debe descartarse (línea vacía al inicio de una auto-diapositiva).
-static int autosplit_antes(Slider *s, int *n, AutoSplit *as, SlideLine *ln, int in_code) {
+static int autosplit_antes(Slider *s, int *n, AutoSplit *as, const ParsedLine *ln, int in_code) {
     LineType ty = ln->type;
     int es_tabla = (ty == LINE_TABLE_ROW || ty == LINE_TABLE_SEP);
     int cont_tabla = es_tabla && (as->last_type == LINE_TABLE_ROW || as->last_type == LINE_TABLE_SEP);
@@ -363,18 +446,18 @@ static int autosplit_antes(Slider *s, int *n, AutoSplit *as, SlideLine *ln, int 
 
     // Corte forzado (último recurso): cierra y reabre el bloque de código si hace falta
     if (s->slides[*n].nlines >= AUTOSPLIT_HARD_LINES && *n + 1 < MAX_SLIDES) {
-        SlideLine ln2;
+        ParsedLine ln2;
         if (in_code) {
             memset(&ln2, 0, sizeof(ln2));
             ln2.type = LINE_CODE_END;
-            slide_store(&s->slides[*n], &ln2, as);
+            slide_store(s, &s->slides[*n], &ln2, as);
         }
         autosplit_nueva(s, n, as, NULL);
         if (in_code) {
             memset(&ln2, 0, sizeof(ln2));
             ln2.type = LINE_CODE_START;
             strncpy(ln2.text, as->fence_lang, MAX_LINE_LEN - 1);
-            slide_store(&s->slides[*n], &ln2, as);
+            slide_store(s, &s->slides[*n], &ln2, as);
         }
         if (ty == LINE_EMPTY) return 0;
     }
@@ -452,7 +535,7 @@ Slider* slider_load(const char *path) {
     s->last_mtime = mtime;
 
     char line[MAX_LINE_LEN];
-    char trimmed[MAX_LINE_LEN];
+    char trimmed[MAX_LINE_LEN] = {0};  // el último byte nunca se escribe
     int autosplit_pref = 1;   // frontmatter autosplit: auto|true|on|yes (1) o false|off|no (0)
 
     // Parse Frontmatter si el archivo empieza con "---"
@@ -535,6 +618,7 @@ Slider* slider_load(const char *path) {
 
     AutoSplit as;
     memset(&as, 0, sizeof(as));
+    if (!slides_reserve(s, 0)) { fclose(fp); slider_free(s); return NULL; }
     as.active = autosplit_pref && !has_sep;
 
     int n = 0;
@@ -543,21 +627,17 @@ Slider* slider_load(const char *path) {
     ImageConfig pending_img_cfg;
     img_config_reset(&pending_img_cfg);
 
-    // Set default transition for first slide
-    if (n < MAX_SLIDES) {
-        s->slides[n].transition = TRANS_NONE;
-    }
-
-    while (fgets(line, sizeof(line), fp) && n < MAX_SLIDES) {
+    while (fgets(line, sizeof(line), fp)) {
         strncpy(trimmed, line, MAX_LINE_LEN - 1);
         char *t = trim(trimmed);
         
         if (!in_code && strcmp(t, "---") == 0) {
+            if (n + 1 >= MAX_SLIDES || !slides_reserve(s, n + 1)) {
+                fprintf(stderr, "\033[1;33m[LINTER WARNING] %s tiene más de %d slides. Los demás no se mostrarán.\033[0m\n", path, n + 1);
+                break;
+            }
             n++;
             in_notes = 0;
-            if (n < MAX_SLIDES) {
-                s->slides[n].transition = TRANS_NONE;
-            }
             continue;
         }
 
@@ -566,24 +646,10 @@ Slider* slider_load(const char *path) {
             if (in_notes) {
                 char *end = strstr(line, "-->");
                 if (end) {
-                    int len = (int)(end - line);
-                    Slide *cur = &s->slides[n];
-                    int cur_len = (int)strlen(cur->notes);
-                    if (cur_len + len < 4090) {
-                        strncat(cur->notes, line, len);
-                    }
+                    notes_put(&s->slides[n], line, (int)(end - line), 1, 1);
                     in_notes = 0;
-                    char *notes_trimmed = trim(cur->notes);
-                    if (notes_trimmed != cur->notes) {
-                        memmove(cur->notes, notes_trimmed, strlen(notes_trimmed) + 1);
-                    }
                 } else {
-                    Slide *cur = &s->slides[n];
-                    int cur_len = (int)strlen(cur->notes);
-                    int line_len = (int)strlen(line);
-                    if (cur_len + line_len < 4090) {
-                        strcat(cur->notes, line);
-                    }
+                    notes_put(&s->slides[n], line, (int)strlen(line), 1, 0);
                 }
                 continue;
             } else {
@@ -630,22 +696,9 @@ Slider* slider_load(const char *path) {
                         }
                         char *end = strstr(content_start, "-->");
                         if (end) {
-                            int len = (int)(end - content_start);
-                            Slide *cur = &s->slides[n];
-                            int cur_len = (int)strlen(cur->notes);
-                            if (cur_len + len < 4090) {
-                                strncat(cur->notes, content_start, len);
-                                char *notes_trimmed = trim(cur->notes);
-                                if (notes_trimmed != cur->notes) {
-                                    memmove(cur->notes, notes_trimmed, strlen(notes_trimmed) + 1);
-                                }
-                            }
+                            notes_put(&s->slides[n], content_start, (int)(end - content_start), 1, 1);
                         } else {
-                            Slide *cur = &s->slides[n];
-                            int len = (int)strlen(content_start);
-                            if (len < 4090) {
-                                strcpy(cur->notes, content_start);
-                            }
+                            notes_put(&s->slides[n], content_start, (int)strlen(content_start), 0, 0);
                             in_notes = 1;
                         }
                         continue;
@@ -656,7 +709,7 @@ Slider* slider_load(const char *path) {
 
         // Code block triple backticks
         if (strncmp(t, "```", 3) == 0) {
-            SlideLine fence;
+            ParsedLine fence;
             memset(&fence, 0, sizeof(fence));
             if (!in_code) {
                 fence.type = LINE_CODE_START;
@@ -666,14 +719,14 @@ Slider* slider_load(const char *path) {
                 fence.type = LINE_CODE_END;
             }
             if (as.active) autosplit_antes(s, &n, &as, &fence, in_code);
-            if (slide_store(&s->slides[n], &fence, &as)) {
+            if (slide_store(s, &s->slides[n], &fence, &as)) {
                 in_code = !in_code;
             }
             continue;
         }
 
         // Línea de contenido (o línea de código dentro de ```)
-        SlideLine ln;
+        ParsedLine ln;
         memset(&ln, 0, sizeof(ln));
         if (in_code) {
             ln.type = LINE_CODE;
@@ -684,28 +737,28 @@ Slider* slider_load(const char *path) {
             parse_line(line, &ln);
         }
         if (as.active && !autosplit_antes(s, &n, &as, &ln, in_code)) {
-            slideline_free(&ln);
+            parsedline_free(&ln);
             continue;
         }
         Slide *cur = &s->slides[n];
         if (cur->nlines < MAX_LINES) {
+            ImageConfig cfg;
             // Aplicar configuración img: pendiente a la siguiente imagen
             if (!in_code && pending_img_cfg.active) {
                 if (ln.type == LINE_IMAGE) {
-                    ln.img_cfg = malloc(sizeof(ImageConfig));
-                    if (ln.img_cfg)
-                        *ln.img_cfg = pending_img_cfg;
+                    cfg = pending_img_cfg;
+                    ln.img_cfg = &cfg;
                     img_config_reset(&pending_img_cfg);
                 } else if (ln.type != LINE_EMPTY) {
                     img_config_reset(&pending_img_cfg);
                 }
             }
-            slide_store(cur, &ln, &as);
+            slide_store(s, cur, &ln, &as);
             if (cur->nlines >= MAX_LINES - 1) {
                 fprintf(stderr, "\033[1;33m[LINTER WARNING] Slide %d en %s tiene demasiadas líneas (> %d). Algunas líneas no se mostrarán.\033[0m\n", n + 1, path, MAX_LINES);
             }
         } else {
-            slideline_free(&ln);
+            parsedline_free(&ln);
         }
     }
 
@@ -718,11 +771,13 @@ Slider* slider_load(const char *path) {
         s->auto_split = 1;
         fprintf(stderr, "[slides] Auto-división: %d slide(s) generados (el archivo no tiene separadores '---')\n", s->n_slides);
     }
-    // Trim de notas final
+    // Trim de notas final y ajuste de cada diapositiva a su tamaño real
     for (int idx = 0; idx < s->n_slides; idx++) {
-        char *t_notes = trim(s->slides[idx].notes);
-        if (t_notes != s->slides[idx].notes) {
-            memmove(s->slides[idx].notes, t_notes, strlen(t_notes) + 1);
+        Slide *sl = &s->slides[idx];
+        if (sl->notes) notes_put(sl, "", 0, 1, 1);
+        if (sl->nlines > 0 && sl->nlines < sl->cap_lines) {
+            SlideLine *p = realloc(sl->lines, sl->nlines * sizeof(SlideLine));
+            if (p) { sl->lines = p; sl->cap_lines = sl->nlines; }
         }
     }
 
@@ -742,18 +797,19 @@ Slider* slider_load(const char *path) {
     return s;
 }
 
-static void slider_free_slide_lines(Slide *slide) {
-    for (int j = 0; j < slide->nlines; j++) {
-        free(slide->lines[j].cols);
-        free(slide->lines[j].img_cfg);
-    }
-}
-
 void slider_free(Slider *s) {
     if (!s) return;
-    for (int i = 0; i < s->n_slides; i++)
-        slider_free_slide_lines(&s->slides[i]);
+    for (int i = 0; i < s->cap_slides; i++) {
+        free(s->slides[i].lines);
+        free(s->slides[i].notes);
+    }
+    free(s->slides);
+    for (ArenaBlock *b = s->arena, *next; b; b = next) {
+        next = b->next;
+        free(b);
+    }
     layouts_invalidate();
+    transition_cache_free();
     img_cache_free_all();
     free(s);
 }
@@ -854,7 +910,7 @@ void slider_print_notes(Slider *s, int index) {
     fflush(stdout);
     
     printf("\033[1;36m=== NOTAS DEL PRESENTADOR (Slide %d / %d) ===\033[0m\n\n", index + 1, s->n_slides);
-    if (strlen(slide->notes) > 0) {
+    if (slide->notes && slide->notes[0]) {
         printf("%s\n", slide->notes);
     } else {
         printf("\033[3;90m(Sin notas para esta diapositiva)\033[0m\n");
@@ -872,7 +928,7 @@ int slider_test_get_transition(Slider *s, int slide_idx) {
 
 const char* slider_test_get_notes(Slider *s, int slide_idx) {
     if (!s || slide_idx < 0 || slide_idx >= s->n_slides) return "";
-    return s->slides[slide_idx].notes;
+    return s->slides[slide_idx].notes ? s->slides[slide_idx].notes : "";
 }
 
 int slider_test_get_nlines(Slider *s, int slide_idx) {

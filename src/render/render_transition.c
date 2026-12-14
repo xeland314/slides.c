@@ -1,52 +1,97 @@
 #include "render_transition.h"
 #include "render_util.h"
 #include "../../slider.h"
+#include <string.h>
+
+/* Las dos diapositivas ya dibujadas: no cambian mientras dura la transición,
+ * así que se dibujan una vez y cada fotograma solo las combina. */
+static struct {
+    cairo_surface_t *from, *to;
+    const Slider *s;
+    cairo_surface_type_t target;
+    int from_idx, to_idx, w, h, hide_num;
+    double font_scale;
+    char font_family[64];
+    Theme theme;
+} tc;
+static int rendering = 0;   /* 1 = slider_render llamado desde aquí */
+
+void transition_cache_free(void) {
+    if (rendering) return;
+    if (tc.from) cairo_surface_destroy(tc.from);
+    if (tc.to) cairo_surface_destroy(tc.to);
+    tc.from = tc.to = NULL;
+}
+
+static int cache_matches(const Slider *s, int from_idx, int to_idx, cairo_t *cr, int w, int h) {
+    return tc.from && tc.s == s && tc.from_idx == from_idx && tc.to_idx == to_idx &&
+           tc.w == w && tc.h == h && tc.hide_num == s->hide_num &&
+           tc.target == cairo_surface_get_type(cairo_get_target(cr)) &&
+           tc.font_scale == s->font_scale &&
+           strcmp(tc.font_family, s->font_family) == 0 &&
+           theme_same_colors(&tc.theme, s->theme);
+}
+
+static void render_static(Slider *s, int idx, cairo_t *cr, int w, int h) {
+    TransitionType saved_type = s->transition_type, saved = s->slides[idx].transition;
+    s->transition_type = TRANS_NONE;
+    s->slides[idx].transition = TRANS_NONE;
+    slider_render(s, idx, cr, w, h, 0.0);
+    s->slides[idx].transition = saved;
+    s->transition_type = saved_type;
+}
+
+/* Dibuja ambas diapositivas en la cache. Devuelve 0 si no hay superficies. */
+static int cache_fill(Slider *s, int from_idx, int to_idx, cairo_t *cr, int win_w, int win_h) {
+    transition_cache_free();
+    cairo_surface_t *target = cairo_get_target(cr);
+    cairo_surface_t *sfc[2];
+    int idx[2] = {from_idx, to_idx};
+    for (int i = 0; i < 2; i++)
+        sfc[i] = cairo_surface_create_similar(target, CAIRO_CONTENT_COLOR, win_w, win_h);
+
+    rendering = 1;
+    for (int i = 0; i < 2; i++) {
+        cairo_t *c = cairo_create(sfc[i]);
+        SET_COLOR(c, s->theme->bg);
+        cairo_paint(c);
+        render_static(s, idx[i], c, win_w, win_h);
+        cairo_destroy(c);
+    }
+    rendering = 0;
+
+    tc.from = sfc[0];
+    tc.to = sfc[1];
+    tc.s = s;
+    tc.target = cairo_surface_get_type(target);
+    tc.from_idx = from_idx;
+    tc.to_idx = to_idx;
+    tc.w = win_w;
+    tc.h = win_h;
+    tc.hide_num = s->hide_num;
+    tc.font_scale = s->font_scale;
+    strcpy(tc.font_family, s->font_family);
+    tc.theme = *s->theme;
+    return cairo_surface_status(tc.from) == CAIRO_STATUS_SUCCESS &&
+           cairo_surface_status(tc.to) == CAIRO_STATUS_SUCCESS;
+}
 
 void do_transition(Slider *s, int from_idx, int to_idx, cairo_t *cr,
                    int win_w, int win_h, double progress) {
     if (from_idx == to_idx || from_idx < 0 || from_idx >= s->n_slides) {
-        slider_render(s, to_idx, cr, win_w, win_h, 0.0);
+        render_static(s, to_idx, cr, win_w, win_h);
         return;
     }
 
-    cairo_surface_t *target = cairo_get_target(cr);
-    cairo_surface_t *sfc_from = cairo_surface_create_similar(target,
-        CAIRO_CONTENT_COLOR, win_w, win_h);
-    cairo_surface_t *sfc_to = cairo_surface_create_similar(target,
-        CAIRO_CONTENT_COLOR, win_w, win_h);
-
-    if (!sfc_from || !sfc_to) {
-        if (sfc_from) cairo_surface_destroy(sfc_from);
-        if (sfc_to) cairo_surface_destroy(sfc_to);
-        slider_render(s, to_idx, cr, win_w, win_h, 0.0);
+    if (!cache_matches(s, from_idx, to_idx, cr, win_w, win_h) &&
+        !cache_fill(s, from_idx, to_idx, cr, win_w, win_h)) {
+        transition_cache_free();
+        render_static(s, to_idx, cr, win_w, win_h);
         return;
     }
+    cairo_surface_t *sfc_from = tc.from, *sfc_to = tc.to;
 
-    cairo_t *cr_from = cairo_create(sfc_from);
-    cairo_t *cr_to = cairo_create(sfc_to);
-
-    SET_COLOR(cr_from, s->theme->bg);
-    cairo_paint(cr_from);
-    SET_COLOR(cr_to, s->theme->bg);
-    cairo_paint(cr_to);
-
-    TransitionType saved_tt = s->transition_type;
-    int saved_from = s->transition_from;
-    TransitionType saved_from_trans = s->slides[from_idx].transition;
-    TransitionType saved_to_trans = s->slides[to_idx].transition;
-    s->transition_type = TRANS_NONE;
-    s->slides[from_idx].transition = TRANS_NONE;
-    s->slides[to_idx].transition = TRANS_NONE;
-
-    slider_render(s, from_idx, cr_from, win_w, win_h, 0.0);
-    slider_render(s, to_idx, cr_to, win_w, win_h, 0.0);
-
-    s->transition_type = saved_tt;
-    s->transition_from = saved_from;
-    s->slides[from_idx].transition = saved_from_trans;
-    s->slides[to_idx].transition = saved_to_trans;
-
-    TransitionType tt = saved_tt;
+    TransitionType tt = s->transition_type;
     if (tt == TRANS_NONE) tt = s->slides[to_idx].transition;
 
     double p = progress;
@@ -98,9 +143,4 @@ void do_transition(Slider *s, int from_idx, int to_idx, cairo_t *cr,
         cairo_paint(cr);
         break;
     }
-
-    cairo_destroy(cr_to);
-    cairo_destroy(cr_from);
-    cairo_surface_destroy(sfc_to);
-    cairo_surface_destroy(sfc_from);
 }

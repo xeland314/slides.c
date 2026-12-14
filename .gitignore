@@ -26,3 +26,4 @@ slides-linux-x86_64.zip
 run_tests_highlighter
 lexer_*.c
 /slides.1
+bench/bench

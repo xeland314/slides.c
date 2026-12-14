@@ -1,6 +1,7 @@
 #include "../../slider.h"
 #include "../core/internal.h"
 #include "render_util.h"
+#include "image_cache.h"
 #include "render_links.h"
 #include "render_table.h"
 #include "render_code.h"
@@ -89,6 +90,7 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
         links_clear();   // a mitad de transición nada es clicable
         return;
     }
+    transition_cache_free();
 
     if (s->transition_type != TRANS_NONE && time_ms >= trans_ms) {
         s->transition_type = TRANS_NONE;
@@ -255,24 +257,10 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
         }
         case LINE_IMAGE: {
             ImgCache *imgc = get_image_cache(sl->text);
-            if (imgc && imgc->surfaces) {
-                if (imgc->n_frames > 1) slide->has_anim = true;
+            if (imgc) {
+                if (image_is_animated(imgc)) slide->has_anim = true;
 
-                cairo_surface_t *img_sfc = NULL;
-                if (imgc->n_frames == 1) {
-                    img_sfc = imgc->surfaces[0];
-                } else if (imgc->n_frames > 1 && imgc->total_duration > 0) {
-                    int t = (int)time_ms % imgc->total_duration;
-                    int acc = 0;
-                    for (int k = 0; k < imgc->n_frames; k++) {
-                        acc += imgc->delays[k];
-                        if (acc > t) {
-                            img_sfc = imgc->surfaces[k];
-                            break;
-                        }
-                    }
-                    if (!img_sfc) img_sfc = imgc->surfaces[0];
-                }
+                cairo_surface_t *img_sfc = image_frame(imgc, time_ms);
 
                 if (img_sfc) {
                     int iw = cairo_image_surface_get_width(img_sfc);

@@ -100,6 +100,12 @@ make test
 
 All 600+ unit and integration tests must pass before merging PRs. If you add new parser features or exporter functionality, please add corresponding test cases in `tests/`.
 
+If you touch the slide model, the image cache or the renderer, compare memory and timings before and after your change (Linux only):
+
+```bash
+make bench
+```
+
 ---
 
 ## Project Architecture
