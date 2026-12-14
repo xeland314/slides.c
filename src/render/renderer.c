@@ -256,7 +256,7 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
             i++; break;
         }
         case LINE_IMAGE: {
-            ImgCache *imgc = get_image_cache(sl->text);
+            ImgCache *imgc = get_image_cache(sl->text, s);
             if (imgc) {
                 if (image_is_animated(imgc)) slide->has_anim = true;
 

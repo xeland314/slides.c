@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/stat.h>
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_NO_LINEAR
@@ -194,27 +195,60 @@ static int load_gif(ImgCache *img, const char *path) {
 /* ---------- cache ---------- */
 
 static void entry_free(ImgCache *c) {
-    cairo_surface_destroy(c->surface);
+    if (c->surface) cairo_surface_destroy(c->surface);
     gif_free(c->gif);
+    free(c->owners);
     free(c->path);
     memset(c, 0, sizeof(*c));
 }
 
-ImgCache *get_image_cache(const char *path) {
+static int add_owner(ImgCache *c, const void *owner) {
+    const void **p = realloc(c->owners, (c->n_owners + 1) * sizeof(*p));
+    if (!p) return 0;
+    c->owners = p;
+    p[c->n_owners++] = owner;
+    return 1;
+}
+
+static long long file_mtime(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 ? (long long)st.st_mtime : 0;
+}
+
+/* Carga la imagen en img (superficie, GIF y fecha). Devuelve 0 si falla. */
+static int load_image(ImgCache *img, const char *path) {
+    size_t len = strlen(path);
+    img->mtime = file_mtime(path);
+    if (len > 4 && strcasecmp(path + len - 4, ".gif") == 0) load_gif(img, path);
+    else img->surface = load_static(path);
+    return img->surface != NULL;
+}
+
+ImgCache *get_image_cache(const char *path, const void *owner) {
     for (int i = 0; i < n_cache; i++) {
-        if (strcmp(cache[i].path, path) == 0) {
-            cache[i].last_access = ++tick;
-            return &cache[i];
+        ImgCache *c = &cache[i];
+        if (strcmp(c->path, path) != 0) continue;
+        c->last_access = ++tick;
+        for (int k = 0; k < c->n_owners; k++)
+            if (c->owners[k] == owner) return c;
+        /* Presentación nueva o recargada: puede que la imagen haya cambiado */
+        if (file_mtime(path) != c->mtime) {
+            ImgCache img = {0};
+            if (load_image(&img, path)) {
+                cairo_surface_destroy(c->surface);
+                gif_free(c->gif);
+                c->surface = img.surface;
+                c->gif = img.gif;
+                c->mtime = img.mtime;
+            }
         }
+        return add_owner(c, owner) ? c : NULL;
     }
 
     ImgCache img = {0};
-    size_t len = strlen(path);
-    if (len > 4 && strcasecmp(path + len - 4, ".gif") == 0) load_gif(&img, path);
-    else img.surface = load_static(path);
-    if (!img.surface) return NULL;
+    if (!load_image(&img, path)) return NULL;
     img.path = strdup(path);
-    if (!img.path) { entry_free(&img); return NULL; }
+    if (!img.path || !add_owner(&img, owner)) { entry_free(&img); return NULL; }
     img.last_access = ++tick;
 
     int slot = n_cache;
@@ -228,6 +262,21 @@ ImgCache *get_image_cache(const char *path) {
     }
     cache[slot] = img;
     return &cache[slot];
+}
+
+void image_cache_release(const void *owner) {
+    for (int i = n_cache - 1; i >= 0; i--) {
+        ImgCache *c = &cache[i];
+        for (int k = 0; k < c->n_owners; k++)
+            if (c->owners[k] == owner) {
+                c->owners[k] = c->owners[--c->n_owners];
+                break;
+            }
+        if (c->n_owners == 0) {
+            entry_free(c);
+            cache[i] = cache[--n_cache];
+        }
+    }
 }
 
 int image_is_animated(const ImgCache *img) {
@@ -248,10 +297,4 @@ cairo_surface_t *image_frame(ImgCache *img, double time_ms) {
         gif_show(img, frame);
     }
     return img->surface;
-}
-
-void img_cache_free_all(void) {
-    for (int i = 0; i < n_cache; i++) entry_free(&cache[i]);
-    n_cache = 0;
-    tick = 0;
 }

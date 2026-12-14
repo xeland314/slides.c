@@ -109,6 +109,28 @@ class TestMemory(unittest.TestCase):
         s = self._gif_deck(b"esto no es un gif")
         self._render(s, 0, 0)      # aviso en pantalla, sin fallar
 
+    def test_image_survives_other_slider(self):
+        """Liberar una presentación no descarga las imágenes de las demás"""
+        gif = os.path.join(self.tmp.name, "a.gif")
+        a = self._gif_deck(make_gif([(0, 8, 0, 1)]))
+        self.assertEqual(self._gif_colors(a, 0), [ROJO, ROJO])
+        md = os.path.join(self.tmp.name, "t.md")
+        b = self.cs.load(md)
+        self.assertEqual(self._gif_colors(b, 0), [ROJO, ROJO])
+        os.remove(gif)               # ya no se puede volver a leer
+        self.cs.free(b)
+        self.assertEqual(self._gif_colors(a, 0), [ROJO, ROJO])
+
+    def test_reload_picks_up_changed_image(self):
+        gif = os.path.join(self.tmp.name, "a.gif")
+        a = self._gif_deck(make_gif([(0, 8, 0, 1)]))
+        self.assertEqual(self._gif_colors(a, 0), [ROJO, ROJO])
+        with open(gif, "wb") as f:
+            f.write(make_gif([(0, 8, 1, 1)]))
+        os.utime(gif, (1, 1))
+        b = self._load(f"!{gif}\n")  # otra presentación con la misma imagen
+        self.assertEqual(self._gif_colors(b, 0), [VERDE, VERDE])
+
     def test_more_than_max_slides(self):
         s = self._load("\n---\n".join(f"# {i}" for i in range(300)))
         self.assertEqual(self.cs.get_count(s), 256)

@@ -810,7 +810,7 @@ void slider_free(Slider *s) {
     }
     layouts_invalidate();
     transition_cache_free();
-    img_cache_free_all();
+    image_cache_release(s);
     free(s);
 }
 

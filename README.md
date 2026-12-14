@@ -332,7 +332,7 @@ src/
 make test
 ```
 
-Ejecuta 702 tests unitarios y de integración (Python + ctypes sobre `slider.dll` / `libslider.so`).
+Ejecuta 704 tests unitarios y de integración (Python + ctypes sobre `slider.dll` / `libslider.so`).
 
 ```bash
 make bench

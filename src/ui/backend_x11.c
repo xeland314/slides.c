@@ -12,6 +12,7 @@
 #include <cairo/cairo-xlib.h>
 #include <limits.h>
 #include <locale.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +23,7 @@
 
 #define OVERVIEW_COLS 4
 #define DOUBLE_CLICK_MS 400.0
+#define RELOAD_CHECK_MS 500.0
 
 typedef enum { MODE_PRESENTER, MODE_PICKER, MODE_FILES } Mode;
 
@@ -696,7 +698,7 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
     }
 
     double now_time = get_time_ms();
-    if (now_time - last_check_time > 500.0) { // Hot reload de todas las pestañas
+    if (now_time - last_check_time >= RELOAD_CHECK_MS) { // Hot reload de todas las pestañas
       last_check_time = now_time;
       for (int i = 0; i < ts.n; i++)
         if (reload_tab(&ts.tabs[i]) && i == ts.active)
@@ -705,14 +707,17 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
 
     Tab *t = tabs_active(&ts);
     int animating = 0;
+    double wait_ms = RELOAD_CHECK_MS - (now_time - last_check_time);
 
     if (mode == MODE_PRESENTER && t) {
       Slider *s = t->s;
       int n_slides = slider_get_count(s);
       double elapsed = get_time_ms() - t->slide_start_time;
       // La vista general es estática: solo se redibuja cuando algo cambia
-      animating = !t->overview && (s->slides[t->current].has_anim ||
-                                   elapsed < s->transition_ms);
+      int in_transition = elapsed < s->transition_ms &&
+                          (s->transition_type != TRANS_NONE ||
+                           s->slides[t->current].transition != TRANS_NONE);
+      animating = !t->overview && (s->slides[t->current].has_anim || in_transition);
       if (animating)
         dirty = 1;
       // Avance automático (modo kiosk)
@@ -727,11 +732,18 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
         t->slide_start_time = get_time_ms();
         dirty = 1;
       }
+      if (s->kiosk_interval_ms > 0 && !t->overview && !t->tm.open) {
+        double left = t->slide_start_time + s->kiosk_interval_ms - get_time_ms();
+        if (left < wait_ms)
+          wait_ms = left;
+      }
     }
 
     // Una miniatura por vuelta: la ventana sigue respondiendo mientras cargan
     if (mode == MODE_FILES && !dirty && fg_load_next(&fg, win_w, win_h, configure))
-      dirty = animating = 1;
+      dirty = 1;
+    if (mode == MODE_FILES && dirty)
+      wait_ms = 0; // puede quedar otra miniatura por cargar
 
     // Fotograma final tras una transición o animación
     if (was_animating && !animating)
@@ -864,8 +876,11 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
 
     if (animating)
       usleep(16000);
-    else
-      usleep(50000);
+    else if (!XPending(disp)) {
+      // En reposo se duerme hasta el próximo evento o la próxima tarea
+      struct pollfd pfd = {.fd = ConnectionNumber(disp), .events = POLLIN};
+      poll(&pfd, 1, wait_ms > 0 ? (int)wait_ms + 1 : 0);
+    }
   }
 
   if (fp_ready)
