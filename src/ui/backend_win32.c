@@ -248,7 +248,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                         g_n_slides = slider_get_count(new_s);
                         if (g_current_slide >= g_n_slides) g_current_slide = g_n_slides - 1;
                         
-                        dirty = 1;
+                        InvalidateRect(hwnd, NULL, FALSE);
                         // Forzar refresco de notas
                         g_last_printed_slide = -1;
                         fprintf(stderr, "[slides] Diapositivas recargadas automáticamente (hot reload)\n");
