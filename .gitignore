@@ -27,3 +27,4 @@ run_tests_highlighter
 lexer_*.c
 /slides.1
 bench/bench
+remote/server/slides-remote
