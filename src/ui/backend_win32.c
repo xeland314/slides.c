@@ -545,6 +545,12 @@ static int pick_file_dialog(char *out, size_t n) {
     return GetOpenFileNameA(&ofn) ? 1 : 0;
 }
 
+void backend_enable_remote(const char *sock_path, const char *root) {
+    (void)sock_path;
+    (void)root;
+    fprintf(stderr, "[remote] El control remoto aún no está disponible en Windows\n");
+}
+
 int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
     Slider *first = NULL;
     for (int i = 0; i < n_initial; i++) {

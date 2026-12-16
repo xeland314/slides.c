@@ -3,6 +3,7 @@
 #include "../core/theme.h"
 #include "backend.h"
 #include "help.h"
+#include "pathutil.h"
 #include <stdio.h>
 #include <unistd.h>
 #include <string.h>
@@ -60,6 +61,9 @@ int main(int argc, char *argv[]) {
     int target_slide = -1;
     int export_w = 1080;
     int export_h = 1080;
+    int remote = 0;
+    const char *remote_sock = NULL;
+    const char *remote_root = NULL;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--palette") == 0 || strcmp(argv[i], "-p") == 0) {
@@ -134,6 +138,14 @@ int main(int argc, char *argv[]) {
             if (i + 1 < argc) color_code_str = argv[++i];
         } else if (strcmp(argv[i], "--code-sym") == 0) {
             if (i + 1 < argc) color_code_sym = argv[++i];
+        } else if (strcmp(argv[i], "--remote") == 0) {
+            remote = 1;
+        } else if (strcmp(argv[i], "--remote-socket") == 0) {
+            remote = 1;
+            if (i + 1 < argc) remote_sock = argv[++i];
+        } else if (strcmp(argv[i], "--remote-root") == 0) {
+            remote = 1;
+            if (i + 1 < argc) remote_root = argv[++i];
         } else if (strcmp(argv[i], "--version") == 0 || strcmp(argv[i], "-v") == 0) {
             print_version();
             return 0;
@@ -170,6 +182,20 @@ int main(int argc, char *argv[]) {
             free(sliders);
             free(md_paths);
             return 1;
+        }
+        if (remote) {
+            // Carpeta raíz: --remote-root, o la del primer archivo, o la actual
+            char root[PATH_MAX] = ".";
+            char real[PATH_MAX];
+            if (remote_root) {
+                snprintf(root, sizeof(root), "%s", remote_root);
+            } else if (n_ok > 0 && path_real(sliders[0]->filepath, real)) {
+                char *slash = strrchr(real, '/');
+                if (slash == real) slash[1] = '\0';
+                else if (slash) *slash = '\0';
+                snprintf(root, sizeof(root), "%s", real);
+            }
+            backend_enable_remote(remote_sock, root);
         }
         int rc = backend_run(sliders, n_ok, apply_cli_overrides);
         free(sliders);

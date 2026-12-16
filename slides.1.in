@@ -60,6 +60,20 @@ Scale the font size (e.g. 1.2).
 Transition duration in milliseconds, from 0 (instant cut) to 10000. Default: 300.
 Overrides the \fBtransition-ms\fR frontmatter key.
 .TP
+.BR \-\-remote
+Listen on a local Unix socket for remote control commands (next, prev,
+goto, open...). The \fBslides-remote\fR bridge (remote/server) exposes them
+to the mobile app over the LAN. Linux/BSD only.
+.TP
+.BR \-\-remote\-root " \fIdir\fR"
+Only presentations inside \fIdir\fR (and its subfolders) can be opened
+remotely. Default: the folder of the first file, or the current directory.
+Implies \fB\-\-remote\fR.
+.TP
+.BR \-\-remote\-socket " \fIpath\fR"
+Socket path. Default: \fI$XDG_RUNTIME_DIR/c-slides.sock\fR, or
+\fI/tmp/c-slides-<uid>.sock\fR. Implies \fB\-\-remote\fR.
+.TP
 .BR \-e ", " \-\-export " \fItype\fR"
 Export slides to the specified format. Supported types:
 .RS
