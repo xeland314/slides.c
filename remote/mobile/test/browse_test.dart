@@ -62,6 +62,16 @@ void main() {
     expect(normalizeBaseUrl('192.168.1.5'), 'http://192.168.1.5:8765');
     expect(normalizeBaseUrl(' 192.168.1.5:9000 '), 'http://192.168.1.5:9000');
     expect(normalizeBaseUrl('http://pc.local:8765/'), 'http://pc.local:8765');
+    // Túnel / proxy: con esquema y sin puerto se usa el del esquema
+    expect(
+      normalizeBaseUrl('https://abc-def.trycloudflare.com'),
+      'https://abc-def.trycloudflare.com',
+    );
+    expect(
+      normalizeBaseUrl('https://slides.example.com/'),
+      'https://slides.example.com',
+    );
+    expect(normalizeBaseUrl('http://'), '');
   });
 
   test('SlidesStatus.fromJson', () {

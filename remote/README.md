@@ -79,6 +79,34 @@ slides-remote revoke all
   capturar el token y pasar diapositivas o abrir otras presentaciones de la carpeta,
   pero nunca leer archivos ni salir de ella.
 
+## Sin la misma red: túnel de Cloudflare
+
+Si el móvil y el ordenador no comparten red (Wi-Fi de un evento con aislamiento de
+clientes, datos móviles…), expón el puente con un túnel. El tráfico pasa a ir
+**cifrado (HTTPS)** entre el móvil y Cloudflare.
+
+```bash
+./slides --remote charla.md
+remote/server/slides-remote -addr 127.0.0.1:8765 -discover ""   # solo local, sin UDP
+cloudflared tunnel --url http://127.0.0.1:8765                  # imprime https://xxxx.trycloudflare.com
+```
+
+En la app escribe la URL `https://…` completa (sin puerto) y el PIN. El
+descubrimiento automático no funciona a través del túnel.
+
+Ten en cuenta:
+
+- **El puente queda en Internet**: cualquiera con la URL llega a `/api/pair`. El PIN
+  es de un solo uso y se bloquea 60 s cada 5 fallos, pero abre el túnel solo
+  durante la charla y ciérralo al terminar. Con `-addr 127.0.0.1` evitas exponerlo
+  también en la red local.
+- Las URL de `trycloudflare.com` cambian en cada arranque: al cambiar de URL hay que
+  volver a emparejar desde la app (Desemparejar → nuevo PIN). Para una
+  URL fija, usa un túnel con nombre en tu dominio y, si quieres una capa más,
+  protégelo con Cloudflare Access.
+- La latencia sube (el comando va al borde de Cloudflare y vuelve), normalmente
+  unas decenas de milisegundos: de sobra para pasar diapositivas.
+
 ## Protocolo del socket
 
 Una línea por conexión; la respuesta es una línea JSON con el estado actual

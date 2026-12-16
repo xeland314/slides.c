@@ -18,14 +18,19 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-/// Normaliza lo que escribe el usuario: "192.168.1.5", "192.168.1.5:8765" o
-/// una URL completa → "http://host:puerto".
+/// Normaliza lo que escribe el usuario → URL base sin barra final:
+/// - "192.168.1.5" o "192.168.1.5:9000" (sin esquema): http y, si no hay
+///   puerto, el de slides-remote (8765).
+/// - URL con esquema ("https://x.trycloudflare.com"): se respeta tal cual; sin
+///   puerto usa el del esquema (443/80), como un túnel o un proxy inverso.
 String normalizeBaseUrl(String input, {int defaultPort = 8765}) {
   var s = input.trim();
   if (s.isEmpty) return s;
-  if (!s.contains('://')) s = 'http://$s';
-  final uri = Uri.parse(s);
-  final port = uri.hasPort ? uri.port : defaultPort;
+  final bare = !s.contains('://');
+  if (bare) s = 'http://$s';
+  final uri = Uri.tryParse(s);
+  if (uri == null || uri.host.isEmpty) return '';
+  final port = uri.hasPort ? uri.port : (bare ? defaultPort : null);
   return Uri(scheme: uri.scheme, host: uri.host, port: port).toString();
 }
 

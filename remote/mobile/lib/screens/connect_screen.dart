@@ -184,7 +184,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
               autocorrect: false,
               decoration: const InputDecoration(
                 labelText: 'Servidor',
-                hintText: '192.168.1.20:8765',
+                hintText: '192.168.1.20:8765 o https://…',
                 prefixIcon: Icon(Icons.lan_outlined),
               ),
               onChanged: (_) => setState(() {}),
