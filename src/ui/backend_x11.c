@@ -3,6 +3,7 @@
 #include "backend.h"
 #include "filegrid.h"
 #include "filepicker.h"
+#include "remote.h"
 #include "tabs.h"
 #include <X11/Xatom.h>
 #include <X11/Xlib.h>
@@ -13,6 +14,7 @@
 #include <limits.h>
 #include <locale.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -170,6 +172,137 @@ static void go_next(Tab *t, Slider *s, int n_slides) {
   }
 }
 
+// ── Control remoto (--remote) ────────────────────────────────────────────────
+
+static volatile sig_atomic_t quit_signal = 0;
+static void on_quit_signal(int sig) {
+  (void)sig;
+  quit_signal = 1;
+}
+
+static const char *remote_sock_cfg = NULL;
+static char remote_root_cfg[PATH_MAX];
+static int remote_wanted = 0;
+
+void backend_enable_remote(const char *sock_path, const char *root) {
+  remote_wanted = 1;
+  remote_sock_cfg = sock_path;
+  snprintf(remote_root_cfg, sizeof(remote_root_cfg), "%s", root ? root : ".");
+}
+
+// Navegación pedida por el remoto: cierra vista general/menú de temas y aplica la
+// misma transición que el teclado
+static void remote_nav(Tab *t, RemoteCmdKind kind, int arg) {
+  Slider *s = t->s;
+  int n = slider_get_count(s);
+  if (n <= 0)
+    return;
+  t->overview = 0;
+  t->tm.open = 0;
+  int target = t->current;
+  if (kind == RC_NEXT) target = t->current + 1;
+  else if (kind == RC_PREV) target = t->current - 1;
+  else if (kind == RC_FIRST) target = 0;
+  else if (kind == RC_LAST) target = n - 1;
+  else if (kind == RC_GOTO) target = arg;
+  if (target < 0) target = 0;
+  if (target > n - 1) target = n - 1;
+  if (target == t->current) {
+    s->transition_type = TRANS_NONE;
+    return;
+  }
+  s->transition_from = t->current;
+  s->transition_type = s->slides[target].transition;
+  t->current = target;
+  t->slide_start_time = get_time_ms();
+}
+
+// Texto del primer título de la diapositiva, sin marcas de énfasis
+static void slide_heading(const Slide *sl, char *out, size_t n) {
+  out[0] = '\0';
+  for (int i = 0; i < sl->nlines; i++) {
+    LineType ty = sl->lines[i].type;
+    if (ty >= LINE_TITLE && ty <= LINE_H6) {
+      // Quita énfasis y deja solo el texto de los enlaces [texto](url)
+      size_t o = 0;
+      for (const char *p = sl->lines[i].text; *p && o + 1 < n; p++) {
+        if (*p == '*' || *p == '`' || *p == '_' || *p == '[')
+          continue;
+        if (*p == ']' && p[1] == '(') {
+          const char *close = strchr(p, ')');
+          if (close) {
+            p = close;
+            continue;
+          }
+        }
+        out[o++] = *p;
+      }
+      out[o] = '\0';
+      return;
+    }
+  }
+}
+
+static const char *mode_name(Mode m) {
+  return m == MODE_PICKER ? "picker" : m == MODE_FILES ? "files" : "presenter";
+}
+
+// Respuesta JSON con el estado actual (o el error)
+static void remote_status_json(TabSet *ts, Mode mode, const Remote *r,
+                               const char *err, char *out, size_t n) {
+  size_t o = 0;
+#define PUT(...) do { if (o < n) o += (size_t)snprintf(out + o, n - o, __VA_ARGS__); } while (0)
+#define PUTSTR(str) do { if (o < n) o += remote_json_str(out + o, n - o, (str)); } while (0)
+  if (err) {
+    PUT("{\"ok\":false,\"error\":");
+    PUTSTR(err);
+    PUT(",");
+  } else {
+    PUT("{\"ok\":true,");
+  }
+  PUT("\"root\":");
+  PUTSTR(r->root);
+  PUT(",\"mode\":\"%s\",\"tabs\":[", mode_name(mode));
+  for (int i = 0; i < ts->n; i++) {
+    char real[PATH_MAX];
+    const char *fp = ts->tabs[i].s->filepath;
+    if (realpath(fp, real))
+      fp = real;
+    if (i) PUT(",");
+    PUTSTR(fp);
+  }
+  PUT("]");
+  Tab *t = tabs_active(ts);
+  if (t) {
+    Slider *s = t->s;
+    int cnt = slider_get_count(s);
+    char real[PATH_MAX], heading[256];
+    const char *fp = realpath(s->filepath, real) ? real : s->filepath;
+    heading[0] = '\0';
+    const char *notes = "";
+    if (t->current >= 0 && t->current < cnt) {
+      slide_heading(&s->slides[t->current], heading, sizeof(heading));
+      if (s->slides[t->current].notes)
+        notes = s->slides[t->current].notes;
+    }
+    PUT(",\"file\":");
+    PUTSTR(fp);
+    PUT(",\"name\":");
+    PUTSTR(base_name(fp));
+    PUT(",\"slide\":%d,\"count\":%d,\"title\":", t->current, cnt);
+    PUTSTR(heading);
+    PUT(",\"notes\":");
+    PUTSTR(notes);
+  } else {
+    PUT(",\"file\":null,\"slide\":0,\"count\":0");
+  }
+  PUT("}");
+#undef PUT
+#undef PUTSTR
+  if (o >= n && n > 2) // truncado: al menos JSON válido
+    snprintf(out, n, "{\"ok\":false,\"error\":\"respuesta demasiado grande\"}");
+}
+
 int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
   TabSet ts;
   tabs_init(&ts);
@@ -245,6 +378,17 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
   }
 
   double last_check_time = 0; // Para controlar el intervalo de recarga
+
+  Remote remote;
+  remote.fd = -1;
+  if (remote_wanted && remote_open(&remote, remote_sock_cfg, remote_root_cfg) == 0) {
+    // SIGINT/SIGTERM cierran limpio para borrar el socket
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = on_quit_signal;
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+  }
 
   while (running) {
     while (XPending(disp)) {
@@ -682,8 +826,44 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
           running = 0;
     }
 
+    if (quit_signal)
+      running = 0;
     if (!running)
       break;
+
+    // Comandos del control remoto (no bloquea si no hay ninguno)
+    if (remote.fd >= 0) {
+      RemoteCmd rc;
+      int client;
+      while ((client = remote_accept(&remote, &rc)) >= 0) {
+        const char *err = NULL;
+        Tab *rt = tabs_active(&ts);
+        if (rc.kind == RC_INVALID) {
+          err = rc.error;
+        } else if (rc.kind == RC_OPEN) {
+          err = open_in_tab(&ts, rc.path, configure);
+          if (!err) {
+            Tab *nt = tabs_active(&ts);
+            nt->overview = 0;
+            nt->tm.open = 0;
+            mode = MODE_PRESENTER;
+            fprintf(stderr, "[remote] Abierto %s\n", rc.path);
+          }
+        } else if (rc.kind != RC_STATUS) {
+          if (!rt) {
+            err = "no hay ninguna presentación abierta";
+          } else {
+            remote_nav(rt, rc.kind, rc.arg);
+            mode = MODE_PRESENTER;
+          }
+        }
+        if (rc.kind != RC_STATUS && !err)
+          title_dirty = dirty = 1;
+        static char reply[24 * 1024];
+        remote_status_json(&ts, mode, &remote, err, reply, sizeof(reply));
+        remote_reply(client, reply);
+      }
+    }
 
     // Título de ventana
     if (title_dirty) {
@@ -878,11 +1058,13 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
       usleep(16000);
     else if (!XPending(disp)) {
       // En reposo se duerme hasta el próximo evento o la próxima tarea
-      struct pollfd pfd = {.fd = ConnectionNumber(disp), .events = POLLIN};
-      poll(&pfd, 1, wait_ms > 0 ? (int)wait_ms + 1 : 0);
+      struct pollfd pfd[2] = {{.fd = ConnectionNumber(disp), .events = POLLIN},
+                              {.fd = remote.fd, .events = POLLIN}};
+      poll(pfd, remote.fd >= 0 ? 2 : 1, wait_ms > 0 ? (int)wait_ms + 1 : 0);
     }
   }
 
+  remote_close(&remote);
   if (fp_ready)
     fp_free(&fp);
   if (fg_ready)

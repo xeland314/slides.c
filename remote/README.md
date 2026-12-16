@@ -1,0 +1,140 @@
+# Control remoto para C-Slides
+
+Controla `slides` desde el móvil: pasa diapositivas, salta a cualquiera, lee las
+notas del presentador y cambia de presentación entre los `.md` de la carpeta
+abierta y sus subcarpetas.
+
+```
+ App móvil (Flutter) ──HTTP/SSE, LAN──▶ slides-remote (Go + SQLite) ──socket Unix──▶ slides --remote
+```
+
+| Parte | Dónde | Qué hace |
+| :--- | :--- | :--- |
+| `slides --remote` | `src/ui/remote.c` | Socket Unix local (permisos `0600`) con un protocolo de una línea por conexión |
+| `slides-remote` | `remote/server` | Puente HTTP en la red local: emparejamiento por PIN, índice de presentaciones, historial |
+| App | `remote/mobile` | Mando, notas, navegador de carpetas y búsqueda (Android/iOS) |
+
+## Uso
+
+```bash
+make && make remote
+
+./slides --remote charlas/intro.md     # 1. presentador con control remoto
+remote/server/slides-remote            # 2. puente: imprime la URL y el PIN
+```
+
+En la app, el servidor aparece solo en **En tu red** (descubrimiento UDP). Si no
+aparece, escribe la IP que imprime `slides-remote` (p. ej. `192.168.1.20:8765`).
+Escribe el PIN, pulsa **Emparejar** y listo: el móvil queda emparejado, no hace
+falta repetirlo.
+
+### Carpeta abierta
+
+El móvil solo puede abrir presentaciones dentro de la **carpeta raíz** y sus
+subcarpetas:
+
+- por defecto, la carpeta del primer archivo pasado a `slides`;
+- sin archivos (selector), la carpeta actual;
+- o la que indiques con `--remote-root DIR`.
+
+`slides` lo comprueba con la ruta real (resuelve `..` y los enlaces simbólicos),
+y `slides-remote` lo vuelve a comprobar antes de enviar el comando. Las carpetas
+ocultas, `node_modules`, `vendor`, `build`, `dist` y `target` no se indexan.
+
+### Opciones
+
+`slides`:
+
+| Flag | Descripción |
+| :--- | :--- |
+| `--remote` | Activa el socket de control |
+| `--remote-root <dir>` | Carpeta raíz permitida (implica `--remote`) |
+| `--remote-socket <ruta>` | Ruta del socket. Por defecto `$XDG_RUNTIME_DIR/c-slides.sock` o `/tmp/c-slides-<uid>.sock` |
+
+`slides-remote`:
+
+| Flag | Por defecto | Descripción |
+| :--- | :--- | :--- |
+| `-addr` | `:8765` | Dirección HTTP |
+| `-discover` | `:8766` | Puerto UDP de descubrimiento (`""` lo desactiva) |
+| `-socket` | igual que `slides` | Socket de `slides` |
+| `-db` | `~/.local/share/c-slides/remote.db` | Base de datos SQLite |
+
+Subcomandos de administración:
+
+```bash
+slides-remote devices        # dispositivos emparejados
+slides-remote revoke 3       # revoca uno (la app vuelve a pedir PIN)
+slides-remote revoke all
+```
+
+## Seguridad
+
+- El socket de `slides` solo lo puede abrir tu usuario (`0600`).
+- Cada PIN (6 dígitos, aleatorio) sirve para **un** emparejamiento y luego cambia.
+  Tras 5 PIN erróneos, el emparejamiento se bloquea 60 s.
+- El token del móvil (256 bits) se guarda en SQLite solo como hash SHA-256.
+- El tráfico va en HTTP sin cifrar: úsalo en redes de confianza (tu Wi-Fi, el
+  hotspot del móvil). Con tráfico expuesto, alguien de la misma red podría
+  capturar el token y pasar diapositivas o abrir otras presentaciones de la carpeta,
+  pero nunca leer archivos ni salir de ella.
+
+## Protocolo del socket
+
+Una línea por conexión; la respuesta es una línea JSON con el estado actual
+(o `"ok":false` y `"error"`):
+
+```
+status | next | prev | first | last | goto N | open /ruta/absoluta.md
+```
+
+```bash
+echo next | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/c-slides.sock
+```
+
+## API HTTP
+
+Todas salvo `info` y `pair` piden `Authorization: Bearer <token>`.
+
+| Método | Ruta | Cuerpo / respuesta |
+| :--- | :--- | :--- |
+| GET | `/api/info` | versión y si `slides` está corriendo |
+| POST | `/api/pair` | `{"pin","device"}` → `{"token"}` |
+| POST | `/api/unpair` | olvida este dispositivo |
+| GET | `/api/status` | estado (rutas relativas a la carpeta raíz) |
+| GET | `/api/events` | Server-Sent Events con el estado cada vez que cambia |
+| POST | `/api/command` | `{"action":"next\|prev\|first\|last\|goto","slide":N}` |
+| GET | `/api/presentations` | `.md` de la carpeta y subcarpetas (`?refresh=1` reindexa) |
+| POST | `/api/open` | `{"path":"sub/charla.md"}` |
+| GET | `/api/recent` | últimas abiertas desde el móvil |
+
+Si `slides` no está corriendo, las rutas que lo necesitan devuelven `503`.
+
+## App móvil
+
+```bash
+cd remote/mobile
+flutter run                     # con el móvil conectado por USB
+flutter build apk --release     # APK en build/app/outputs/flutter-apk/
+```
+
+- Botones grandes de anterior/siguiente, o desliza sobre la pantalla.
+- **Ir a…** muestra una cuadrícula con todas las diapositivas.
+- Las notas `<!-- notes: ... -->` de cada diapositiva aparecen en el móvil.
+- La pantalla no se apaga mientras el mando está abierto.
+- El estado llega en vivo: si avanzas con el teclado del ordenador, el móvil
+  también se actualiza.
+
+## Tests
+
+```bash
+make test          # incluye ports/python/test_remote.py (parser y socket)
+make test-remote   # servidor Go
+cd remote/mobile && flutter test
+```
+
+## Limitaciones
+
+- Solo Linux/BSD (backend X11): en Windows `--remote` avisa y no hace nada.
+- Desde el móvil se controla la pestaña activa; abrir una presentación ya abierta
+  cambia a su pestaña.

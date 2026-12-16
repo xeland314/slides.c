@@ -32,6 +32,9 @@ void print_help(const char *prog) {
     printf("  --kiosk <sec>           Auto-advance every N seconds (infinite loop)\n");
     printf("  --auto-advance <sec>    Same as --kiosk\n");
     printf("  --transition-ms <ms>    Transition duration, 0-10000 (default 300, 0 = instant cut)\n");
+    printf("  --remote                Enable remote control socket (see remote/README.md)\n");
+    printf("  --remote-root <dir>     Folder the remote may open files from (default: first file's folder)\n");
+    printf("  --remote-socket <path>  Socket path (default: $XDG_RUNTIME_DIR/c-slides.sock)\n");
     printf("  --num <hex>             Slide number color (e.g. '#565f89')\n");
     printf("  --table-hdr <hex>       Table header background (e.g. '#1a1b26')\n");
     printf("  --table-row <hex>       Table row background (e.g. '#24283b')\n");

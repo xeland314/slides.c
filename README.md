@@ -188,6 +188,9 @@ man slides
 | `--kiosk <sec>` | Avance automático cada N segundos (bucle infinito) |
 | `--auto-advance <sec>` | Igual que --kiosk |
 | `--transition-ms <ms>` | Duración de las transiciones, 0-10000 (por defecto 300; 0 = corte instantáneo) |
+| `--remote` | Control remoto desde el móvil (ver [`remote/README.md`](remote/README.md)) |
+| `--remote-root <dir>` | Carpeta que el móvil puede abrir (por defecto, la del primer archivo) |
+| `--remote-socket <ruta>` | Ruta del socket de control |
 | `--bg`, `--title`, `--sub`, … | 17 colores vía CLI (ver [`docs/colors.md`](docs/colors.md)) |
 | `-v, --version` | Versión |
 | `-h, --help` | Ayuda |
@@ -253,6 +256,20 @@ navega hasta ella con el selector (`Ctrl+O`) y pulsa `Ctrl+A`.
 También con el ratón: clic en una pestaña para activarla, en `×` para cerrarla y en `+` para abrir el selector;
 en el selector, clic para seleccionar y doble clic para abrir. En Windows se usa el diálogo nativo
 "Abrir archivo" cuando no se indica archivo (sin pestañas).
+
+### Control remoto desde el móvil (Linux)
+
+`--remote` abre un socket local para controlar la presentación desde la app móvil
+(`remote/mobile`, Flutter) a través del puente `slides-remote` (`remote/server`, Go + SQLite):
+pasar diapositivas, ver las notas y abrir otras presentaciones de la carpeta abierta y sus subcarpetas.
+
+```bash
+make remote
+./slides --remote charlas/intro.md
+remote/server/slides-remote        # muestra la URL y el PIN para emparejar
+```
+
+Detalles, seguridad y API en [`remote/README.md`](remote/README.md).
 
 ### Modo kiosk
 `--kiosk N` avanza automáticamente a la siguiente diapositiva cada N segundos. Al llegar a la última, vuelve a la primera en bucle infinito. Ideal para vitrinas, displays públicos o ferias. La navegación manual resetea el contador.
@@ -321,6 +338,7 @@ src/
     filegrid.c        Vista de carpeta con miniaturas (Ctrl+A, X11)
     tabs.c            Pestañas de presentaciones
     thememenu.c       Menú de temas en vivo (tecla T, X11 y Win32)
+    remote.c          Socket de control remoto (--remote, POSIX)
     help.c            Ayuda (--help / --version)
     help.h
     main.c            CLI + punto de entrada
@@ -332,7 +350,7 @@ src/
 make test
 ```
 
-Ejecuta 704 tests unitarios y de integración (Python + ctypes sobre `slider.dll` / `libslider.so`).
+Ejecuta 717 tests unitarios y de integración (Python + ctypes sobre `slider.dll` / `libslider.so`).
 
 ```bash
 make bench
