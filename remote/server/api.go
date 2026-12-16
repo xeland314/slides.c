@@ -48,9 +48,10 @@ type Server struct {
 }
 
 func NewServer(sc *SlidesClient, st *Store, version string, onPin func(string)) *Server {
-	s := &Server{slides: sc, store: st, index: NewIndexer(st), version: version, onPin: onPin}
+	s := &Server{slides: sc, store: st, index: NewIndexer(st), version: version}
 	s.hub = NewHub(sc)
-	s.rotatePin()
+	s.rotatePin() // el primer PIN lo imprime main junto a la URL
+	s.onPin = onPin
 	return s
 }
 

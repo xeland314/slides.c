@@ -35,18 +35,31 @@ func serveDiscovery(udpAddr string, httpPort int, version string) {
 	}
 }
 
-// lanAddrs: IPv4 privadas de las interfaces activas, para mostrar la URL.
+// virtualIface: puentes de Docker, libvirt, etc. El móvil nunca llega a ellos.
+func virtualIface(name string) bool {
+	for _, p := range []string{"docker", "br-", "veth", "virbr", "vnet", "cni", "flannel", "podman", "lxc", "lxd"} {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// cgnat: 100.64.0.0/10, el rango de Tailscale (no es "privado" para net.IP).
+var cgnat = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
+
+// lanAddrs: IPv4 privadas (y de Tailscale) de las interfaces activas, para mostrar la URL.
 func lanAddrs() []string {
 	var out []string
 	ifaces, _ := net.Interfaces()
 	for _, ifc := range ifaces {
-		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 || virtualIface(ifc.Name) {
 			continue
 		}
 		addrs, _ := ifc.Addrs()
 		for _, a := range addrs {
 			if ipn, ok := a.(*net.IPNet); ok {
-				if ip4 := ipn.IP.To4(); ip4 != nil && ip4.IsPrivate() {
+				if ip4 := ipn.IP.To4(); ip4 != nil && (ip4.IsPrivate() || cgnat.Contains(ip4)) {
 					out = append(out, ip4.String())
 				}
 			}
