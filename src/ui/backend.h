@@ -15,4 +15,11 @@
  */
 int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *));
 
+/**
+ * @brief Activa el control remoto local antes de backend_run() (ver remote.h).
+ * @param sock_path Ruta del socket Unix, o NULL para la ruta por defecto.
+ * @param root      Carpeta raíz: solo se pueden abrir presentaciones dentro de ella.
+ */
+void backend_enable_remote(const char *sock_path, const char *root);
+
 #endif // BACKEND_H
