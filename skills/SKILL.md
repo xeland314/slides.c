@@ -6,7 +6,7 @@ description: >
   el usuario quiera crear una presentación, diapositivas, slides, o un archivo .md para C-Slides. También
   úsala cuando quieran convertir contenido existente (notas, documentos, ideas) en una presentación, cuando
   pidan "hacer slides de X", o cuando necesiten frontmatter, transiciones entre slides, notas del
-  presentador, exportación a PNG/PDF/JPG/SVG/GIF, o presentar un README existente (auto-división). Si el usuario menciona C-Slides, alguno de sus 11 temas
+  presentador, exportación a PNG/PDF/JPG/SVG/GIF, slides con fotos o logo, o presentar un README existente (auto-división). Si el usuario menciona C-Slides, alguno de sus 11 temas
   (dark, rose, monokai, nord, light, blue, ambercat, dracula, gruvbox, catppuccin, tokyo-night), o quiere
   exportar slides, esta skill es la indicada.
 ---
@@ -89,23 +89,37 @@ Se ven subrayados y se abren con clic (ventana y PDF). Solo son clicables `http(
 
 ### Imágenes
 ```markdown
-!nombre_archivo.png
-```
-Solo el nombre del archivo (sin corchetes ni paréntesis). El archivo debe estar junto al `.md`.
+![descripción](img/foto.jpg)
 
-### Imágenes con configuración (tamaño, posición, ajuste)
-```markdown
-!img/foto.jpg
-  width: 70%
-  height: 60%
-  fit: contain
+<!-- img: height=60%, radius=20 -->
+![otra](img/otra.png)
 ```
-Propiedades opcionales en líneas consecutivas indentadas:
-- `width`: ancho en px o % (porcentaje del slide)
-- `height`: alto en px o % (porcentaje del slide)
-- `fit`: modo de ajuste (`contain`, `cover`, `fill`, `none`)
-- `x`: posición horizontal en px
-- `y`: posición vertical en px
+Cada imagen va en su propia línea; `!img/foto.jpg` también vale. La directiva `img:` se escribe en
+una sola línea **antes** de la imagen, con claves separadas por comas:
+
+| Clave | Valores |
+| :--- | :--- |
+| `fit` | `contain` (por defecto, se ve entera), `cover` (llena y recorta), `fill` (deforma) |
+| `width` | px o % del ancho útil; el alto sale de la proporción |
+| `height` | px o % del alto que queda libre; el ancho sale de la proporción |
+| `align` | `center` (por defecto), `left`, `right`; ocupa su propia franja |
+| `float` | `right`, `left`: columna lateral, el texto siguiente va al lado |
+| `radius` / `rotate` / `opacity` | px / grados / `0.0`–`1.0` |
+
+Reglas que evitan errores:
+- **Rutas relativas a la carpeta desde la que se ejecuta `slides`**, no a la del `.md`. Da siempre
+  el comando con `cd` a la carpeta de la presentación.
+- Usa `width` **o** `height`; los dos juntos fuerzan el tamaño exacto y pueden deformar la imagen.
+- Con `float`, la imagen se escribe **antes** del texto que la acompaña. Sin tamaño ocupa hasta el
+  45 % del ancho; con `width` o `height`, hasta el 70 %.
+- `width`/`height` pueden sacar la imagen de la pantalla. Sin directiva se ajusta sola al hueco:
+  es la mejor opción si la imagen es lo último de la slide.
+- Si va texto debajo, limita la imagen (`height=60%`); si no, ocupa todo el alto.
+- `cover` y `fill` solo admiten `opacity` (con `float`, también tamaño y `radius`), respetan los márgenes y no van detrás del texto.
+- PNG, JPG, GIF, BMP. Ni SVG ni WebP: convertir a PNG. Sin paréntesis en ruta ni descripción.
+- No existen `x`, `y`, `fit=none` ni propiedades indentadas bajo la imagen (saldrían como texto).
+
+Para presentaciones con fotos, sigue la sección **Presentaciones con fotos**, más abajo.
 
 ### Tablas
 ```markdown
@@ -147,6 +161,8 @@ scale: 1.2
 ```
 Claves disponibles: `theme`/`palette`, `font`/`font-family`, `scale`/`font-scale`, `transition-ms` (duración de las transiciones), `colors:`
 (bloque con colores individuales) y `autosplit: auto|false` (ver auto-división arriba).
+`logo: img/logo.png` pone un logo fijo arriba a la derecha en todas las slides (`logo-height: 90`,
+en px, opcional).
 Los flags de la CLI (`-p`, `-f`, `-s`, etc.) sobrescriben lo definido en el frontmatter.
 ⚠️ El primer bloque `---...---` del archivo se interpreta como frontmatter, no como
 separador de slide; la primera diapositiva real empieza justo después de cerrarlo.
@@ -208,6 +224,60 @@ Introducción breve del tema.
 - Punto final 1
 - Punto final 2
 ```
+
+---
+
+## Presentaciones con fotos
+
+No exportes a PNG para pegar encima fotos o logos con Pillow: solo existirían en ese PDF, no al
+presentar en vivo. Todo esto se hace en el propio `.md` (`float` y `logo` requieren una versión
+de C-Slides que los incluya; con una anterior, las fotos salen apiladas y sin logo).
+
+**Logo institucional en todas las slides**: `logo: img/logo.png` en el frontmatter.
+
+**Texto a la izquierda y foto a la derecha** (el diseño por defecto para slides con viñetas):
+```markdown
+---
+# Reparación
+## Cables en lugar de botones
+
+<!-- img: float=right -->
+![Cautín y cables](img/reparacion.png)
+
+- Se soldaron a los contactos del botón
+- Se usó flux, pasta de soldar y cautín
+```
+
+**Fotos en fila bajo el texto**, si las viñetas son largas o hay 3 fotos: la imagen al final de la
+slide y **sin directiva**; se ajusta sola al hueco.
+
+**Pie de foto, borde y varias fotos juntas.** Únelas antes con `scripts/tira.py` (incluido en esta
+skill; requiere Pillow). Vale también para una sola foto. Corrige la orientación EXIF del móvil:
+```bash
+python3 <carpeta-de-la-skill>/scripts/tira.py -o img/reparacion.png \
+    --borde '#0048b6' --texto '#4a5a78' \
+    cautin.jpg:Cautín "placa.jpg:Cables en la placa"
+```
+- `--borde`: el color `accent` del tema. `--texto`: un gris legible sobre el fondo del tema.
+- En columna, 1 o 2 fotos; bajo el texto, hasta 3.
+- Sin pie ni borde no hace falta el script: usa la foto con `float=right, radius=24`.
+
+**Espacio.** Una foto bajo el texto recibe solo el alto que este deja: con `scale: 1.7` a 1080p,
+subtítulo y 4 viñetas dejan unos 350 px. Con más de 2 o 3 viñetas, usa `float=right`.
+
+**Comprueba el resultado** antes de entregar: exporta y mira las imágenes generadas.
+```bash
+cd carpeta && slides -e png -er 1920x1080 presentacion.md
+```
+Busca avisos "No se encontró", fotos diminutas y texto fuera de la pantalla.
+
+**Convertir una presentación con fotos superpuestas** (un script que exporta a PNG y pega encima):
+toma de él qué fotos y pies lleva cada slide y crea una tira por slide. Las que iban a la derecha,
+con `float=right` tras el subtítulo; las que iban abajo, al final de la slide. El logo pasa al
+frontmatter y el script deja de hacer falta: el PDF sale con `slides -e pdf -er 1920x1080`.
+
+**No es posible**: posición libre (`x`, `y`), imagen de fondo o superpuesta al texto, ni imágenes
+dentro de tablas.
 
 ---
 
@@ -313,6 +383,7 @@ Cuando un usuario no especifica un color, el tema base provee el valor por defec
 
 ## Qué NO soporta C-Slides
 
+- ❌ **Columnas de solo texto** — solo se puede poner una imagen al lado (`float`)
 - ❌ **Listas dentro de tablas** — parser lineal no lo soporta  
 - ❌ **HTML inline** — ignorado
 - ❌ **Más de 2 niveles de listas** — solo `-` y `  -`

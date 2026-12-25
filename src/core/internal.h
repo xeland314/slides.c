@@ -21,6 +21,12 @@ typedef enum {
 } ImgAlign;
 
 typedef enum {
+    IMG_FLOAT_NONE = 0,
+    IMG_FLOAT_LEFT,
+    IMG_FLOAT_RIGHT,
+} ImgFloat;
+
+typedef enum {
     UNIT_UNSET = 0,
     UNIT_PX,
     UNIT_PCT,
@@ -37,6 +43,7 @@ typedef struct {
     ImgUnit height_unit;
     int     radius;         // 0 = sin bordes redondeados
     ImgAlign align;
+    ImgFloat floating;      // columna lateral: el texto siguiente va al lado
 } ImageConfig;
 
 // ── Configuración ─────────────────────────────────────────────────────────────
@@ -152,6 +159,8 @@ struct Slider {
     int transition_ms;     // duración de las transiciones (0 = corte instantáneo)
     int transition_ms_cli; // 1 = fijada con --transition-ms: se conserva al recargar
     int auto_split;        // 1 = se aplicó auto-división (archivo sin separadores '---')
+    char logo[512];        // imagen fija arriba a la derecha; "" = sin logo
+    int logo_height;       // px; 0 = proporcional a font_scale
 };
 
 // Lee una duración en ms ("500" o "500ms", de 0 a TRANSITION_MAX_MS).
