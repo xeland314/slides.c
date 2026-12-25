@@ -1,78 +1,173 @@
-# Directiva `img:` — Control de imágenes
+# Imágenes
 
-Controla el renderizado de imágenes desde comentarios HTML en el Markdown.
+Cómo insertar imágenes, controlar su tamaño y componer diapositivas con fotos.
+Ejemplos ejecutables (desde la raíz del repositorio):
 
-## Gramática
+```bash
+./slides examples/images_layout.md   # composiciones: logo, columnas, fotos en fila, pie
+./slides examples/img_config.md      # cada propiedad de img: por separado
+```
+
+## Insertar una imagen
+
+```markdown
+![descripción](img/foto.jpg)
+!img/foto.jpg
+```
+
+Las dos formas son equivalentes. La imagen ocupa **su propia línea**; la descripción no se muestra.
+
+- **Rutas**: absolutas o relativas a la **carpeta desde la que se ejecuta `slides`**, no a la
+  del `.md`. Lo más seguro es entrar en la carpeta de la presentación:
+  `cd charla && slides charla.md`.
+- **Formatos**: PNG (con transparencia), JPG, GIF (animado), BMP, PPM, TGA y PSD.
+  No hay SVG ni WebP: conviértelos a PNG (`rsvg-convert`, `magick`).
+- **Nombres**: sin paréntesis, ni en la ruta ni en la descripción. No se admite el título
+  opcional de Markdown (`![a](b.png "título")`).
+- **Fotos del móvil**: no se aplica la orientación EXIF. Si sale girada:
+  `magick foto.jpg -auto-orient foto_ok.jpg`.
+- Si no se puede cargar, aparece un aviso `⚠ No se encontró: …` en la diapositiva.
+
+## Cómo se colocan
+
+Cada diapositiva se dibuja de arriba abajo, y una imagen es un elemento más: aparece debajo de
+lo anterior y empuja lo siguiente (salvo con `float`, que la pone al lado). Sin directiva, la imagen:
+
+- se centra y se reduce hasta caber en el ancho útil (ventana − 160 px) y en el **alto que queda**;
+- nunca se amplía por encima de su tamaño original;
+- usa todo el alto restante si es grande, así que el texto que vaya después no cabrá.
+  Para poner texto debajo, limita la imagen con `height`.
+
+## Directiva `img:`
 
 ```
 <!-- img: clave=valor, clave=valor, ... -->
 ![alt](ruta.png)
 ```
 
-Las propiedades se separan por coma y se aplican a la imagen de la línea
-siguiente. Si la línea siguiente no es una imagen, la directiva se ignora
-silenciosamente. Líneas vacías entre la directiva y la imagen se toleran.
+Va en una sola línea y se aplica a la imagen siguiente. Se toleran líneas vacías entre medias;
+si lo siguiente no es una imagen, se descarta sin avisar.
 
-## Propiedades
+| Clave | Valores | Por defecto | Descripción |
+|-------|---------|-------------|-------------|
+| `fit` | `contain`, `cover`, `fill` | `contain` | Modo de ajuste (ver abajo). |
+| `width` | px o `%` del ancho útil | — | El alto se calcula con la proporción original. |
+| `height` | px o `%` del **alto restante** | — | El ancho se calcula con la proporción original. |
+| `align` | `left`, `center`, `right` | `center` | Alineación horizontal, en su propia franja. |
+| `float` | `left`, `right` | — | Columna lateral: lo que sigue va al lado (ver abajo). |
+| `radius` | px | `0` | Esquinas redondeadas. |
+| `rotate` | grados (admite negativos) | `0` | Rotación sobre el centro. |
+| `opacity` | `0.0`–`1.0` o `0%`–`100%` | `1.0` | Transparencia. |
 
-| Clave | Valores | Ejemplo | Descripción |
-|-------|---------|---------|-------------|
-| `fit` | `cover`, `contain`, `fill` | `fit=cover` | Prioridad máxima. Ignora `width` y `height`. |
-| `width` | Entero (px) o Porcentaje | `width=50%` | Ancho objetivo. Solo: calcula alto con aspect ratio. |
-| `height` | Entero (px) o Porcentaje | `height=80%` | Alto objetivo. Solo: calcula ancho con aspect ratio. |
-| `opacity` | Flotante `0.0`–`1.0` o `0%`–`100%` | `opacity=0.4` | Transparencia. Mapea a `cairo_paint_with_alpha`. |
-| `radius` | Entero (px) | `radius=20` | Esquinas redondeadas. Aplica clip con arcos. |
-| `rotate` | Flotante (grados, `-180`–`180`) | `rotate=-5` | Rotación sobre el centro geométrico. |
-| `align` | `center`, `left`, `right` | `align=left` | Alineación horizontal en la slide. |
+- **`fit=contain`**: la imagen se ve completa. Se combina con todas las demás propiedades.
+- **`fit=cover`**: llena el ancho útil y el alto restante, recortando lo que sobra. Respeta los
+  márgenes: no es un fondo a sangre ni se dibuja detrás del texto.
+- **`fit=fill`**: igual, pero deforma la imagen en lugar de recortarla.
+- Con `cover` y `fill` solo se tiene en cuenta `opacity`; el resto de claves se ignora. La
+  excepción es `float`, que admite además `width`, `height` y `radius`.
+- `width` y `height` juntos fuerzan ese tamaño exacto, aunque deforme la imagen.
+- `width` y `height` son literales: pueden **ampliar** la imagen y sacarla de la pantalla. En
+  fotos verticales usa `height`.
 
-## Semántica
-
-### Resolución de dimensiones
-
-- **fit=cover**: escala la imagen para llenar el contenedor (la más grande de
-  las escalas), recortando el sobrante con clip.
-- **fit=contain**: escala la imagen para que quepa completa (la más chica de
-  las escalas). Es el comportamiento por defecto.
-- **fit=fill**: estira la imagen a las dimensiones exactas del contenedor,
-  ignorando el aspect ratio.
-- **Solo width**: el alto se calcula manteniendo el aspect ratio original.
-- **Solo height**: el ancho se calcula manteniendo el aspect ratio original.
-- **Ambos**: la imagen se forza a esas dimensiones exactas (equivalente a
-  fit=fill, pero con valores arbitrarios).
-
-### Ciclo de vida
-
-1. El parser encuentra `<!-- img: ... -->` y almacena la configuración en un
-   estado temporal.
-2. Si la siguiente línea (ignorando vacíos) es `![...](ruta)` o `!ruta`, la
-   configuración se aplica a esa imagen.
-3. Si la siguiente línea no es una imagen, la configuración se descarta.
-4. No hay fuga de estado entre slides.
-
-### Valores por defecto
-
-| Propiedad | Default |
-|-----------|---------|
-| `fit` | `contain` |
-| `width` | no seteado |
-| `height` | no seteado |
-| `opacity` | `1.0` |
-| `radius` | `0` |
-| `rotate` | `0.0` |
-| `align` | `center` |
-
-## Ejemplos
+### Columnas: `float`
 
 ```markdown
-<!-- img: fit=cover, opacity=0.5 -->
-![fondo](textura.png)
+# Reparación
+## Cables en lugar de botones
 
-<!-- img: width=400, radius=15, align=right -->
-![decorativa](screenshot.png)
+<!-- img: float=right, radius=24 -->
+![placa](img/placa.jpg)
 
-<!-- img: rotate=-3, opacity=0.85 -->
-![inclinada](foto.jpg)
-
-<!-- img: height=60%, width=60%, align=left, radius=10 -->
-![logo](icon.png)
+- Se soldaron a los contactos del botón
+- Se usó flux, pasta de soldar y cautín
 ```
+
+- La imagen se escribe **antes** del texto que la acompaña y queda a su altura.
+- Texto, listas, citas, tablas y código usan el ancho que queda. Al pasar el borde inferior de la
+  imagen, el contenido vuelve a ocupar todo el ancho.
+- Sin tamaño, la imagen ocupa hasta el 45 % del ancho y el alto restante. Con `width` o `height`
+  puede llegar al 70 % del ancho.
+- Dos `float=right` seguidas quedan una al lado de otra, la primera más a la derecha.
+- `align` no tiene efecto con `float`.
+
+## Logo fijo: `logo` en el frontmatter
+
+```yaml
+---
+theme: light
+logo: img/logo.png
+logo-height: 90
+---
+```
+
+Aparece arriba a la derecha en **todas** las diapositivas, a la altura del título, que se
+estrecha para no pisarlo. `logo-height` va en px y es opcional: por defecto son 60 px
+multiplicados por `scale`. El ancho máximo es el 40 % del útil. La ruta sigue las mismas reglas
+que las demás imágenes; si no se encuentra, se avisa en la terminal y se omite.
+
+## Recetas
+
+### Varias fotos en fila, con borde y pie
+
+Dos imágenes seguidas se apilan, aunque una lleve `align=left` y la otra `align=right`. Para
+verlas en fila, con borde y pie, únelas antes en un PNG transparente con
+[`skills/scripts/tira.py`](../skills/scripts/tira.py) (Python + Pillow):
+
+```bash
+python3 skills/scripts/tira.py -o img/reparacion.png --borde '#0048b6' --texto '#4a5a78' \
+    antes.jpg:Antes placa.jpg:Reparación despues.jpg:Después
+```
+
+```markdown
+# El proyecto
+- Reparar un celular en desuso
+
+![Antes, reparación y después](img/reparacion.png)
+```
+
+El script iguala las alturas, redondea las esquinas, aplica la orientación EXIF y escribe los
+pies. Genera la tira grande a propósito: C-Slides la reduce para que quepa. Usa como `--borde`
+el color `accent` del tema.
+
+### Foto con pie al lado del texto
+
+Crea la tira con una o dos fotos y ponla en una columna:
+
+```markdown
+<!-- img: float=right -->
+![Original y nuevo](img/logos.png)
+
+- `w logo` escribe la imagen nueva
+```
+
+### Logo solo en la portada
+
+```markdown
+<!-- img: height=90, align=right -->
+![logo](logo.png)
+# Título de la charla
+```
+
+Ocupa su propia franja y baja el título unos 100 px.
+
+### Foto con pie
+
+```markdown
+<!-- img: height=60%, radius=24 -->
+![placa](img/placa.jpg)
+
+*Placa principal, ya limpia*
+```
+
+El pie queda a la izquierda. Para centrarlo bajo la foto, usa `tira.py` con una sola imagen.
+
+### Que la foto no quede diminuta
+
+La imagen recibe solo el alto que deja el texto, y `scale` agranda el texto. A 1920x1080 con
+`scale: 1.7`, un título, un subtítulo y cuatro viñetas dejan unos 350 px. Si la foto es
+importante, ponla en una columna con `float=right`, deja menos texto o dale una diapositiva propia.
+
+## Qué no se puede hacer
+
+- **Posición libre** (`x`, `y`) o imágenes **superpuestas** al texto, ni detrás como fondo.
+- **Imágenes en tablas o en medio de un párrafo.**

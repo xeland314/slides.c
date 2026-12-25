@@ -37,6 +37,11 @@ class ImgAlign:
     LEFT = 1
     RIGHT = 2
 
+class ImgFloat:
+    NONE = 0
+    LEFT = 1
+    RIGHT = 2
+
 class ImgUnit:
     UNSET = 0
     PX = 1
@@ -62,6 +67,7 @@ class ImageConfig(ctypes.Structure):
         ("height_unit", ctypes.c_int),
         ("radius", ctypes.c_int),
         ("align", ctypes.c_int),
+        ("floating", ctypes.c_int),
     ]
 
 class SlideLine(ctypes.Structure):
@@ -412,6 +418,14 @@ class CSlides:
 
     def test_get_img_cfg_radius(self, slider, slide_idx, line_idx):
         return self.lib.slider_test_get_img_cfg_radius(slider, slide_idx, line_idx)
+
+    def test_get_img_cfg_float(self, slider, slide_idx, line_idx):
+        return self.lib.slider_test_get_img_cfg_float(slider, slide_idx, line_idx)
+
+    def test_get_logo(self, slider):
+        self.lib.slider_test_get_logo.restype = ctypes.c_char_p
+        self.lib.slider_test_get_logo.argtypes = [ctypes.c_void_p]
+        return self.lib.slider_test_get_logo(slider).decode("utf-8")
 
     def test_get_img_cfg_align(self, slider, slide_idx, line_idx):
         return self.lib.slider_test_get_img_cfg_align(slider, slide_idx, line_idx)

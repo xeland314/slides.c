@@ -112,22 +112,24 @@ class _ConnectScreenState extends State<ConnectScreen> {
           children: [
             Row(
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: kGold,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.slideshow_rounded,
-                    color: Colors.black,
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Image.asset(
+                    'assets/logo.png',
+                    width: 64,
+                    height: 64,
+                    filterQuality: FilterQuality.medium,
+                    excludeFromSemantics: true, // el nombre está al lado
                   ),
                 ),
                 const SizedBox(width: 14),
-                Text(
-                  'C-Slides Remote',
-                  style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                Expanded(
+                  child: Text(
+                    'C-Slides Remote',
+                    style: t.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
               ],
             ),

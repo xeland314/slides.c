@@ -279,22 +279,28 @@ Detalles, seguridad y API en [`remote/README.md`](remote/README.md).
 ./slides --auto-advance 10 presentacion.md
 ```
 
-### Control de imágenes (`docs/images.md`)
-
-La directiva `<!-- img: clave=valor, ... -->` permite controlar fit, tamaño,
-opacidad, bordes redondeados, rotación y alineación de imágenes:
+### Imágenes (`docs/images.md`)
 
 ```markdown
-<!-- img: fit=cover, opacity=0.5 -->
-![fondo](textura.png)
+![foto](img/foto.jpg)
+
+<!-- img: height=60%, radius=20, align=right -->
+![captura](img/captura.png)
 ```
 
-Ver la especificación completa en [`docs/images.md`](docs/images.md).
+La directiva `<!-- img: clave=valor, ... -->` controla ajuste, tamaño, opacidad, bordes
+redondeados, rotación y alineación de la imagen siguiente. Con `float=right` o `float=left` la
+imagen forma una columna y el texto va al lado. `logo: ruta.png` en el frontmatter pone un logo
+fijo en todas las diapositivas. Para varias fotos en fila con pie, únelas con
+`skills/scripts/tira.py`. Las rutas son relativas a la carpeta desde la que se ejecuta `slides`.
+
+Referencia, recetas y limitaciones en [`docs/images.md`](docs/images.md).
 
 ## Ejemplos
 
 ```bash
 ./slides examples/features.md
+./slides examples/images_layout.md
 ./slides examples/transitions.md
 ./slides examples/custom_colors.md
 ./slides --palette dracula examples/frontmatter.md

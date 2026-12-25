@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Crema del logo -->
+    <color name="ic_launcher_background">#F9E6C6</color>
+    <!-- kBg de lib/main.dart: la app siempre es oscura -->
+    <color name="launch_background">#0F0F14</color>
+</resources>

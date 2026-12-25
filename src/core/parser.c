@@ -205,6 +205,7 @@ static void img_config_reset(ImageConfig *cfg) {
     cfg->height_unit = UNIT_UNSET;
     cfg->radius = 0;
     cfg->align = IMG_ALIGN_CENTER;
+    cfg->floating = IMG_FLOAT_NONE;
 }
 
 static int parse_img_config(const char *raw, ImageConfig *cfg) {
@@ -279,6 +280,11 @@ static int parse_img_config(const char *raw, ImageConfig *cfg) {
             else if (strcmp(val, "right") == 0) cfg->align = IMG_ALIGN_RIGHT;
             else cfg->align = IMG_ALIGN_CENTER;
             cfg->active = 1;
+        } else if (strcmp(key, "float") == 0) {
+            if (strcmp(val, "left") == 0) cfg->floating = IMG_FLOAT_LEFT;
+            else if (strcmp(val, "right") == 0) cfg->floating = IMG_FLOAT_RIGHT;
+            else cfg->floating = IMG_FLOAT_NONE;
+            cfg->active = 1;
         }
 
         // Skip commas
@@ -288,6 +294,25 @@ static int parse_img_config(const char *raw, ImageConfig *cfg) {
 }
 
 static void theme_assign(Slider *s, const Theme *t);
+
+// Quita las comillas dobles de un valor YAML ("valor" → valor)
+static char *yaml_unquote(char *v) {
+    if (v[0] != '"') return v;
+    size_t len = strlen(v);
+    if (len > 1 && v[len - 1] == '"') v[len - 1] = '\0';
+    return v + 1;
+}
+
+// Claves de primer nivel del frontmatter: cierran el bloque colors:
+static int is_frontmatter_key(const char *key) {
+    static const char *const keys[] = {
+        "theme", "palette", "font", "font-family", "scale", "font-scale",
+        "transition-ms", "autosplit", "colors", "logo", "logo-height",
+    };
+    for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
+        if (strcmp(key, keys[i]) == 0) return 1;
+    return 0;
+}
 
 // ── Auto-división de diapositivas ─────────────────────────────────────────────
 // Solo se activa si el archivo no tiene separadores '---' fuera de bloques de código.
@@ -543,6 +568,7 @@ Slider* slider_load(const char *path) {
         strncpy(trimmed, line, MAX_LINE_LEN - 1);
         char *t = trim(trimmed);
         if (strcmp(t, "---") == 0) {
+            int in_colors = 0;
             while (fgets(line, sizeof(line), fp)) {
                 strncpy(trimmed, line, MAX_LINE_LEN - 1);
                 t = trim(trimmed);
@@ -554,6 +580,12 @@ Slider* slider_load(const char *path) {
                     *colon = '\0';
                     char *key = trim(t);
                     char *val = trim(colon + 1);
+                    int indented = line[0] == ' ' || line[0] == '\t';
+                    if (in_colors && (indented || !is_frontmatter_key(key))) {
+                        slider_set_color(s, key, yaml_unquote(val));
+                        continue;
+                    }
+                    in_colors = 0;
                     if (strcmp(key, "theme") == 0 || strcmp(key, "palette") == 0) {
                         theme_assign(s, theme_find(val));
                     } else if (strcmp(key, "font") == 0 || strcmp(key, "font-family") == 0) {
@@ -571,28 +603,12 @@ Slider* slider_load(const char *path) {
                                            strcmp(val, "off") == 0 ||
                                            strcmp(val, "no") == 0);
                     } else if (strcmp(key, "colors") == 0 && val[0] == '\0') {
-                        while (fgets(line, sizeof(line), fp)) {
-                            strncpy(trimmed, line, MAX_LINE_LEN - 1);
-                            t = trim(trimmed);
-                            if (t[0] == '\0' || t[0] == '-') break;
-                            char *c = strchr(t, ':');
-                            if (!c) break;
-                            *c = '\0';
-                            char *ck = trim(t);
-                            char *cv = trim(c + 1);
-                            // Strip surrounding double quotes (from YAML)
-                            if (cv[0] == '"') {
-                                int len = (int)strlen(cv);
-                                if (len > 1 && cv[len-1] == '"') cv[len-1] = '\0';
-                                cv++;
-                            }
-                            slider_set_color(s, ck, cv);
-                        }
-                        if (t && t[0] == '-') {
-                            if (strcmp(t, "---") == 0) break;
-                            continue;
-                        }
-                        break;
+                        in_colors = 1;
+                    } else if (strcmp(key, "logo") == 0) {
+                        snprintf(s->logo, sizeof(s->logo), "%s", yaml_unquote(val));
+                    } else if (strcmp(key, "logo-height") == 0) {
+                        int h = atoi(val);
+                        if (h > 0) s->logo_height = h;
                     }
                 }
             }
@@ -1050,6 +1066,15 @@ int slider_test_get_img_cfg_radius(Slider *s, int slide_idx, int line_idx) {
     if (line_idx < 0 || line_idx >= sl->nlines) return -2;
     if (!sl->lines[line_idx].img_cfg) return -2;
     return sl->lines[line_idx].img_cfg->radius;
+}
+
+int slider_test_get_img_cfg_float(Slider *s, int slide_idx, int line_idx) {
+    if (!slider_test_get_line_has_img_cfg(s, slide_idx, line_idx)) return -1;
+    return (int)s->slides[slide_idx].lines[line_idx].img_cfg->floating;
+}
+
+const char *slider_test_get_logo(Slider *s) {
+    return s ? s->logo : "";
 }
 
 int slider_test_get_img_cfg_align(Slider *s, int slide_idx, int line_idx) {
