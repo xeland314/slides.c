@@ -179,7 +179,7 @@ Tipos válidos: `fade`, `slide-left`, `slide-right`, `slide-up`, `slide-down`, `
 
 ### Mostrar por partes
 `<!-- pause -->` en su propia línea detiene la slide: cada avance muestra lo siguiente.
-Necesita una versión posterior a la 0.8.0: hasta esa, el comentario sale escrito en la slide.
+Desde la versión 0.9.0; en las anteriores el comentario sale escrito en la slide.
 ```markdown
 - Primera idea
 <!-- pause -->
@@ -265,7 +265,7 @@ Introducción breve del tema.
 
 No exportes a PNG para pegar encima fotos o logos con Pillow: solo existirían en ese PDF, no al
 presentar en vivo. Todo esto se hace en el propio `.md` (`float` y `logo` requieren C-Slides 0.7.0;
-`caption`, `background` y `slide-type`, la 0.8.0: compruébalo con `slides --version`).
+`caption`, `background` y `slide-type`, la 0.8.0, y `pause`, la 0.9.0: compruébalo con `slides --version`).
 
 **Logo institucional en todas las slides**: `logo: img/logo.png` en el frontmatter.
 
