@@ -49,7 +49,7 @@ jobs:
         with:
           msystem: MINGW64
           update: true
-          install: make flex mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf mingw-w64-x86_64-cairo mingw-w64-x86_64-pango
+          install: make flex mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf mingw-w64-x86_64-cairo mingw-w64-x86_64-pango mingw-w64-x86_64-python
       - name: Compilar
         run: make -j"$(nproc)"
       - name: Exportar una diapositiva
@@ -57,6 +57,8 @@ jobs:
           ./slides.exe --version
           ./slides.exe examples/cover_end.md --export png --slide 1
           test -s slide_2.png
+      - name: Tests de rutas y nombres con tildes
+        run: python ports/python/test_paths_win32.py -v
       - name: Abrir las ventanas y capturarlas
         shell: pwsh
         run: |
@@ -90,6 +92,22 @@ jobs:
         run: test -z "$(gofmt -l . | tee /dev/stderr)"
       - run: go vet ./...
       - run: go test -race ./...
+
+  go-windows:
+    name: Puente (Go en Windows)
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: remote/server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: remote/server/go.mod
+          cache-dependency-path: remote/server/go.sum
+      - run: go vet ./...
+      - run: go test ./...
 
   flutter:
     name: App móvil (Flutter)

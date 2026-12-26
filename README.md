@@ -210,6 +210,8 @@ Esto produce:
 En Windows, el Makefile auto-detecta MSYS2 (`C:/msys64/mingw64`, `C:/msys2/mingw64`).
 Si usas Cygwin GCC, el Makefile muestra una advertencia.
 
+Los nombres de archivo con caracteres fuera del idioma del sistema necesitan Windows 10 1903 o posterior.
+
 ## Uso
 
 ```bash
@@ -423,6 +425,7 @@ src/
     tabs.c            Pestañas de presentaciones
     thememenu.c       Menú de temas en vivo (tecla T)
     presenter.c       Vista del presentador (tecla P)
+    pathutil.c        Ruta real de un archivo (resuelve enlaces)
     remote.c          Socket de control remoto (--remote, POSIX)
     help.c            Ayuda (--help / --version)
     help.h
