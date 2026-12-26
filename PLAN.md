@@ -27,18 +27,17 @@ dentro de `slides`. Google Slides entra por la misma vía: Archivo > Descargar >
 - **Se convierte**: títulos, listas con niveles, negrita y cursiva, enlaces, tablas, imágenes
   (a una carpeta junto al `.md`) y notas.
 - **Transiciones**: fundido a `fade` y empujar/desplazar a `slide-*`; el resto, sin transición y con aviso.
-- **Animaciones de objetos**: no hay equivalente. Paso previo útil también sin conversor:
-  `<!-- pause -->`, que muestra el contenido por partes con cada avance. Las entradas «al hacer
-  clic» se convierten en pausas; énfasis, trayectorias y salidas se descartan con aviso.
+- **Animaciones de objetos**: las entradas «al hacer clic» se convierten en `<!-- pause -->`, que ya
+  existe; énfasis, trayectorias y salidas no tienen equivalente y se descartan con aviso.
 - **Diapositivas de diseño libre** (SmartArt, gráficos, cajas superpuestas): opción de usar una
   imagen de la diapositiva entera con `fit=background`, hecha con LibreOffice si está instalado.
 - Al terminar, un resumen de lo que se perdió en cada diapositiva.
 
 Visto en 17 `.pptx` reales de 2018 (222 diapositivas): casi la mitad no tiene título en su
 marcador (hay que deducirlo o dejarla sin él); solo una presentación anima objetos, y 36 de sus 37
-entradas son de imágenes, así que `pause` debe valer también entre imágenes, no solo entre líneas.
+entradas son de imágenes.
 
-Primera versión: texto, imágenes, tablas, notas y resumen. Después, `pause` y sus conversiones.
+Primera versión: texto, imágenes, tablas, notas y resumen. Después, las animaciones.
 
 ## Funcionalidades
 

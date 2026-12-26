@@ -9,6 +9,10 @@ class SlidesStatus {
   final int slide;
   final int count;
 
+  /// `<!-- pause -->` ya pasadas en la diapositiva actual, y en total.
+  final int step;
+  final int steps;
+
   /// Cambia con el aspecto de la presentación: invalida las miniaturas. 0 si
   /// slides es una versión sin miniaturas.
   final int rev;
@@ -24,6 +28,8 @@ class SlidesStatus {
     this.name = '',
     this.slide = 0,
     this.count = 0,
+    this.step = 0,
+    this.steps = 0,
     this.rev = 0,
     this.title = '',
     this.notes = '',
@@ -35,6 +41,46 @@ class SlidesStatus {
   bool get hasPresentation => running && file.isNotEmpty && count > 0;
   bool get isFirst => slide <= 0;
   bool get isLast => slide >= count - 1;
+  bool get canPrev => !isFirst || step > 0;
+  bool get canNext => !isLast || step < steps;
+
+  /// Parte [n] para pedir su miniatura; null si ya es la diapositiva completa.
+  int? part(int n) => n < steps ? n : null;
+
+  /// Estado previsto tras una orden, para no esperar al servidor; null si no
+  /// cambia nada. Lo que no se sabe (título, notas, partes) llega después.
+  SlidesStatus? after(String action, {int? slide}) {
+    final inside =
+        action == 'next' && step < steps || action == 'prev' && step > 0;
+    final target = inside
+        ? this.slide
+        : switch (action) {
+            'next' => this.slide + 1,
+            'prev' => this.slide - 1,
+            'first' => 0,
+            'last' => count - 1,
+            _ => slide ?? this.slide,
+          }.clamp(0, count - 1);
+    final same = target == this.slide;
+    // Sin moverse, solo first y goto cambian algo: vuelven a la primera parte
+    final rewinds = (action == 'first' || action == 'goto') && step > 0;
+    if (same && !inside && !rewinds) return null;
+    return SlidesStatus(
+      running: true,
+      root: root,
+      mode: 'presenter',
+      file: file,
+      name: name,
+      slide: target,
+      count: count,
+      step: inside ? step + (action == 'next' ? 1 : -1) : 0,
+      steps: same ? steps : 0,
+      rev: rev,
+      title: same ? title : '',
+      notes: same ? notes : '',
+      tabs: tabs,
+    );
+  }
 
   factory SlidesStatus.fromJson(Map<String, dynamic> j) => SlidesStatus(
     running: j['running'] as bool? ?? false,
@@ -44,6 +90,8 @@ class SlidesStatus {
     name: j['name'] as String? ?? '',
     slide: (j['slide'] as num?)?.toInt() ?? 0,
     count: (j['count'] as num?)?.toInt() ?? 0,
+    step: (j['step'] as num?)?.toInt() ?? 0,
+    steps: (j['steps'] as num?)?.toInt() ?? 0,
     rev: (j['rev'] as num?)?.toInt() ?? 0,
     title: j['title'] as String? ?? '',
     notes: j['notes'] as String? ?? '',

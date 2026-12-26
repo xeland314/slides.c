@@ -64,6 +64,7 @@ static int reload_tab(Tab *t) {
   Slider *new_s = slider_load(s->filepath);
   if (!new_s)
     return 0;
+  int step = slider_step(s, t->current);
   // Conservar propiedades pasadas por CLI
   new_s->theme_storage = s->theme_storage;
   new_s->theme = &new_s->theme_storage;
@@ -82,6 +83,7 @@ static int reload_tab(Tab *t) {
     t->current = n - 1;
   if (t->current < 0)
     t->current = 0;
+  slider_set_step(new_s, t->current, step);
   t->last_printed_slide = -1; // Forzar refresco de notas en consola
   fprintf(stderr, "[slides] Diapositivas recargadas automáticamente "
                   "(hot reload)\n");
@@ -147,22 +149,36 @@ static void open_url(const char *url) {
     waitpid(pid, NULL, 0);
 }
 
-static void go_prev(Tab *t, Slider *s) {
-  if (t->current > 0) {
-    s->transition_from = t->current;
-    s->transition_type = s->slides[t->current - 1].transition;
-    t->current--;
+// Tras moverse: las partes de una misma diapositiva no reinician su reloj (un GIF
+// sigue donde estaba), salvo en modo kiosk, que cuenta desde el último avance
+static void moved(Tab *t, int before) {
+  if (t->current != before || t->s->kiosk_interval_ms > 0)
     t->slide_start_time = get_time_ms();
-  }
 }
 
-static void go_next(Tab *t, Slider *s, int n_slides) {
-  if (t->current < n_slides - 1) {
-    s->transition_from = t->current;
-    s->transition_type = s->slides[t->current + 1].transition;
-    t->current++;
-    t->slide_start_time = get_time_ms();
-  }
+static void go_prev(Tab *t) {
+  int before = t->current;
+  if (slider_retreat(t->s, &t->current))
+    moved(t, before);
+}
+
+static void go_next(Tab *t) {
+  int before = t->current;
+  if (slider_advance(t->s, &t->current))
+    moved(t, before);
+}
+
+static void go_to(Tab *t, int target) {
+  int before = t->current;
+  slider_goto(t->s, &t->current, target);
+  moved(t, before);
+}
+
+// En la vista general no hay transiciones
+static void overview_go(Tab *t, int target) {
+  if (target >= 0 && target < slider_get_count(t->s) && target != t->current)
+    slider_goto(t->s, &t->current, target);
+  t->s->transition_type = TRANS_NONE;
 }
 
 // ── Control remoto (--remote) ────────────────────────────────────────────────
@@ -192,22 +208,11 @@ static void remote_nav(Tab *t, RemoteCmdKind kind, int arg) {
     return;
   t->overview = 0;
   t->tm.open = 0;
-  int target = t->current;
-  if (kind == RC_NEXT) target = t->current + 1;
-  else if (kind == RC_PREV) target = t->current - 1;
-  else if (kind == RC_FIRST) target = 0;
-  else if (kind == RC_LAST) target = n - 1;
-  else if (kind == RC_GOTO) target = arg;
-  if (target < 0) target = 0;
-  if (target > n - 1) target = n - 1;
-  if (target == t->current) {
-    s->transition_type = TRANS_NONE;
-    return;
-  }
-  s->transition_from = t->current;
-  s->transition_type = s->slides[target].transition;
-  t->current = target;
-  t->slide_start_time = get_time_ms();
+  if (kind == RC_NEXT) go_next(t);
+  else if (kind == RC_PREV) go_prev(t);
+  else if (kind == RC_FIRST) go_to(t, 0);
+  else if (kind == RC_GOTO) go_to(t, arg);
+  else if (kind == RC_LAST && t->current != n - 1) go_to(t, n - 1);
 }
 
 // Texto del primer título de la diapositiva, sin marcas de énfasis
@@ -282,7 +287,8 @@ static void remote_status_json(TabSet *ts, Mode mode, const Remote *r,
     PUTSTR(fp);
     PUT(",\"name\":");
     PUTSTR(base_name(fp));
-    PUT(",\"slide\":%d,\"count\":%d,\"rev\":%u,\"title\":", t->current, cnt,
+    PUT(",\"slide\":%d,\"count\":%d,\"step\":%d,\"steps\":%d,\"rev\":%u,\"title\":",
+        t->current, cnt, slider_step(s, t->current), slider_steps(s, t->current),
         presenter_rev(s, view_w, view_h));
     PUTSTR(heading);
     PUT(",\"notes\":");
@@ -304,7 +310,7 @@ static const char *remote_preview(int client, Slider *s, const RemoteCmd *rc,
   if (rc->arg >= slider_get_count(s))
     return "esa diapositiva no existe";
   unsigned char *jpg;
-  size_t len = slider_preview_jpg(s, rc->arg, view_w, view_h, rc->width, 80, &jpg);
+  size_t len = slider_preview_step_jpg(s, rc->arg, rc->step, view_w, view_h, rc->width, 80, &jpg);
   if (!len)
     return "no se pudo dibujar la miniatura";
   gchar *b64 = g_base64_encode(jpg, len);
@@ -690,20 +696,16 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
             s->transition_type = TRANS_NONE;
             dirty = 1;
           } else if (ks == UK_Right || ks == UK_Down) {
-            if (t->current < n_slides - 1) {
-              t->current++;
-              dirty = 1;
-            }
+            overview_go(t, t->current + 1);
+            dirty = 1;
           } else if (ks == UK_Left || ks == UK_Up) {
-            if (t->current > 0) {
-              t->current--;
-              dirty = 1;
-            }
+            overview_go(t, t->current - 1);
+            dirty = 1;
           } else if (ks == UK_Home) {
-            t->current = 0;
+            overview_go(t, 0);
             dirty = 1;
           } else if (ks == UK_End) {
-            t->current = n_slides - 1;
+            overview_go(t, n_slides - 1);
             dirty = 1;
           } else if (ks == UK_Return || ks == UK_space) {
             t->overview = 0;
@@ -729,23 +731,18 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
           running = 0;
         else if (ks == UK_Right || ks == UK_Return || ks == UK_space ||
                  ks == UK_Next) {
-          go_next(t, s, n_slides);
+          go_next(t);
           dirty = 1;
         } else if (ks == UK_Left || ks == UK_BackSpace || ks == UK_Prior) {
-          go_prev(t, s);
+          go_prev(t);
           dirty = 1;
         } else if (ks == UK_Home) {
-          s->transition_from = t->current;
-          s->transition_type = s->slides[0].transition;
-          t->current = 0;
+          go_to(t, 0);
           dirty = 1;
-          t->slide_start_time = get_time_ms();
         } else if (ks == UK_End) {
-          s->transition_from = t->current;
-          s->transition_type = s->slides[n_slides - 1].transition;
-          t->current = n_slides - 1;
+          if (t->current != n_slides - 1)
+            go_to(t, n_slides - 1);
           dirty = 1;
-          t->slide_start_time = get_time_ms();
         } else if (ks == UK_p) {
           if (!pw.open)
             presenter_open(&pw);
@@ -853,7 +850,7 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
           if (row >= 0 && col >= 0 && col < cols && idx >= 0 &&
               idx < n_slides) {
             if (idx != t->current) {
-              t->current = idx;
+              overview_go(t, idx);
               t->slide_start_time = get_time_ms();
             }
           }
@@ -864,11 +861,11 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
           open_url(links_hit(bx, by));
         } else if (ev.button == UB_LEFT ||
                    ev.button == UB_WHEEL_UP) {
-          go_prev(t, s);
+          go_prev(t);
           dirty = 1;
         } else if (ev.button == UB_RIGHT ||
                    ev.button == UB_WHEEL_DOWN) {
-          go_next(t, s, n_slides);
+          go_next(t);
           dirty = 1;
         }
       }
@@ -963,7 +960,6 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
 
     if (mode == MODE_PRESENTER && t) {
       Slider *s = t->s;
-      int n_slides = slider_get_count(s);
       double elapsed = get_time_ms() - t->slide_start_time;
       // La vista general es estática: solo se redibuja cuando algo cambia
       int in_transition = elapsed < s->transition_ms &&
@@ -975,13 +971,10 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
       // Avance automático (modo kiosk)
       if (s->kiosk_interval_ms > 0 && !t->overview && !t->tm.open &&
           elapsed >= (double)s->kiosk_interval_ms) {
-        int next = t->current + 1;
-        if (next >= n_slides)
-          next = 0;
-        s->transition_from = t->current;
-        s->transition_type = s->slides[next].transition;
-        t->current = next;
-        t->slide_start_time = get_time_ms();
+        if (slider_advance(s, &t->current))
+          t->slide_start_time = get_time_ms();
+        else
+          go_to(t, 0);
         dirty = 1;
       }
       if (s->kiosk_interval_ms > 0 && !t->overview && !t->tm.open) {

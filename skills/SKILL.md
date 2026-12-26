@@ -177,6 +177,17 @@ Se configuran por slide con un comentario HTML justo antes del contenido de esa 
 ```
 Tipos válidos: `fade`, `slide-left`, `slide-right`, `slide-up`, `slide-down`, `none`.
 
+### Mostrar por partes
+`<!-- pause -->` en su propia línea detiene la slide: cada avance muestra lo siguiente.
+Necesita una versión posterior a la 0.8.0: hasta esa, el comentario sale escrito en la slide.
+```markdown
+- Primera idea
+<!-- pause -->
+- Segunda idea
+```
+Vale entre líneas, imágenes y filas de tabla, no dentro de bloques de código ni en portada/cierre.
+En PDF y PNG la slide sale completa. Úsalo con moderación: solo si el orden importa al contarlo.
+
 ### Portada y cierre
 Diseños centrados para la primera y la última slide (desde la versión 0.8.0):
 ```markdown

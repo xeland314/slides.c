@@ -117,6 +117,7 @@ slider.h              Public C API header
 src/
   core/
     parser.c          Markdown parser, frontmatter extraction, transitions
+    navigate.c        Slide and <!-- pause --> navigation, shared by all backends
     themes.c          11 built-in color palettes & frontmatter custom overrides
     highlighter.c     Syntax highlighting token parser
     internal.h        Internal structures (Slide, Slider, Theme)

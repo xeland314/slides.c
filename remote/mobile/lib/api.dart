@@ -123,13 +123,18 @@ class RemoteApi {
     return SlidesStatus.fromJson((j as Map).cast());
   }
 
-  /// Miniatura JPG de la diapositiva [slide]. Falla si la presentación cambió y
+  /// Miniatura JPG de la diapositiva [slide]: completa o, con [step], tras esas
+  /// pausas. Falla si la presentación cambió y
   /// ya no corresponde a [rev].
-  Future<Uint8List> preview(int slide, int width, int rev) async {
+  Future<Uint8List> preview(int slide, int width, int rev, {int? step}) async {
     try {
       final r = await _client
           .get(
-            _u('/api/preview', {'slide': '$slide', 'width': '$width'}),
+            _u('/api/preview', {
+              'slide': '$slide',
+              'width': '$width',
+              if (step != null) 'step': '$step',
+            }),
             headers: _headers,
           )
           .timeout(_timeout);

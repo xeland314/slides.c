@@ -47,6 +47,12 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
 void slider_render_static(Slider *s, int index, cairo_t *cr, int w, int h);
 
 /**
+ * @brief Like slider_render_static(), but only up to a <!-- pause -->.
+ * @param step Pauses already passed: 0 is the first part; < 0 draws the whole slide.
+ */
+void slider_render_step(Slider *s, int index, int step, cairo_t *cr, int w, int h);
+
+/**
  * @brief Encodes a thumbnail of a slide as JPEG in memory.
  * @param view_w Width of the view the slide is laid out for.
  * @param view_h Height of that view.
@@ -56,6 +62,12 @@ void slider_render_static(Slider *s, int index, cairo_t *cr, int w, int h);
  */
 size_t slider_preview_jpg(Slider *s, int index, int view_w, int view_h, int out_w,
                           int quality, unsigned char **out);
+
+/**
+ * @brief Like slider_preview_jpg(), but only up to a <!-- pause --> (see slider_render_step()).
+ */
+size_t slider_preview_step_jpg(Slider *s, int index, int step, int view_w, int view_h, int out_w,
+                               int quality, unsigned char **out);
 
 /**
  * @brief Exports a specific slide to a PNG file.

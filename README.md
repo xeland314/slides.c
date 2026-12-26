@@ -54,6 +54,23 @@ Un presentador de diapositivas minimalista y de alto rendimiento escrito en **C*
 - Duración: 300ms por defecto, configurable con `--transition-ms` o `transition-ms:` en frontmatter (0-10000, `0` = instantáneo); easing smoothstep
 - Configurables por slide via `<!-- transition: tipo -->`
 
+### Mostrar una diapositiva por partes
+`<!-- pause -->`, solo en su línea, detiene la diapositiva ahí: cada avance muestra el trozo siguiente.
+```markdown
+# Tres ideas
+- Primera
+<!-- pause -->
+- Segunda
+<!-- pause -->
+![Foto](foto.png)
+```
+- Vale entre líneas, imágenes y filas de tabla (hasta 32 por diapositiva); no dentro de un bloque de código ni en `cover`/`end`. Lo ya visible no se mueve.
+- Al retroceder se deshace parte a parte; `Inicio`, `Fin` e ir a una diapositiva la abren por su primera parte.
+- En modo kiosk, el intervalo cuenta para cada parte.
+- Las exportaciones, la vista general y las miniaturas muestran la diapositiva completa.
+- La ventana del presentador y el control remoto enseñan lo que ve el público y lo que saldrá después.
+- Ejemplo: `examples/pause.md`
+
 ### Temas visuales (11 integrados)
 | Tema | Descripción |
 | :--- | :--- |
@@ -358,6 +375,7 @@ slider.h              API pública
 src/
   core/
     parser.c          Parser Markdown + frontmatter + transiciones
+    navigate.c        Paso entre diapositivas y entre las partes de <!-- pause -->
     themes.c          11 temas visuales
     highlighter.c     Resaltado de sintaxis genérico
     internal.h        Estructuras internas (Slide, Slider, Theme)

@@ -85,5 +85,32 @@ void main() {
     expect(s.hasPresentation, isTrue);
     expect(s.isLast, isTrue);
     expect(SlidesStatus.offline.hasPresentation, isFalse);
+    expect((s.step, s.steps), (0, 0)); // slides anterior a las pausas
+  });
+
+  test('after: pasa por las partes antes de cambiar de diapositiva', () {
+    final s = SlidesStatus.fromJson({
+      'running': true,
+      'file': 'a.md',
+      'slide': 1,
+      'count': 2,
+      'step': 1,
+      'steps': 2,
+      'notes': 'n',
+    });
+    expect((s.canNext, s.canPrev), (true, true));
+    final end = s.after('next')!;
+    expect((end.slide, end.step, end.steps, end.notes), (1, 2, 2, 'n'));
+    expect(end.part(end.step), isNull); // completa
+    expect(end.canNext, isFalse);
+    expect(end.after('next'), isNull);
+    expect(end.after('last'), isNull);
+    final start = s.after('prev')!;
+    expect((start.slide, start.step), (1, 0));
+    expect(start.part(0), 0);
+    final back = start.after('prev')!;
+    expect((back.slide, back.step, back.steps), (0, 0, 0));
+    expect(back.after('prev'), isNull);
+    expect(s.after('goto', slide: 1)!.step, 0); // vuelve a su primera parte
   });
 }

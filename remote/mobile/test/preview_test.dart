@@ -23,7 +23,7 @@ void main() {
   test('la caché no repite descargas y olvida los fallos', () async {
     var calls = 0;
     var fail = false;
-    final c = PreviewCache((s, r) async {
+    final c = PreviewCache((s, r, _) async {
       calls++;
       if (fail) throw const ApiException(404, 'no');
       return Uint8List.fromList([s, r]);
@@ -53,11 +53,13 @@ void main() {
     expect(await api.preview(3, 720, 5), [1, 2]);
     expect(sent.url.toString(), 'http://h:1/api/preview?slide=3&width=720');
     expect(sent.headers['Authorization'], 'Bearer tok');
+    await api.preview(3, 720, 5, step: 1);
+    expect(sent.url.query, 'slide=3&width=720&step=1');
     await expectLater(api.preview(3, 720, 6), throwsA(isA<ApiException>()));
   });
 
   testWidgets('muestra la miniatura, y Fin tras la última', (tester) async {
-    final cache = PreviewCache((_, _) async => _img);
+    final cache = PreviewCache((_, _, _) async => _img);
     Widget app(int? slide) => MaterialApp(
       home: SlidePreview(cache: cache, slide: slide, rev: 1, label: 'Ahora'),
     );

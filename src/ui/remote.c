@@ -107,16 +107,18 @@ RemoteCmdKind remote_parse(const char *line, const char *root, RemoteCmd *cmd) {
         cmd->arg = (int)n;
         cmd->kind = RC_GOTO;
     } else if (strcmp(verb, "preview") == 0) {
-        int slide, width, used = 0;
-        if (sscanf(argbuf, "%7d %7d%n", &slide, &width, &used) != 2 || argbuf[used] != '\0' ||
-            slide < 0 || width <= 0) {
-            cmd->error = "preview espera una diapositiva (0-index) y un ancho en px";
+        int slide, width, step = -1, used = 0, used3 = 0;
+        int got = sscanf(argbuf, "%7d %7d%n %7d%n", &slide, &width, &used, &step, &used3);
+        if (got == 3) used = used3;
+        if (got < 2 || argbuf[used] != '\0' || slide < 0 || width <= 0 || (got == 3 && step < 0)) {
+            cmd->error = "preview espera una diapositiva (0-index), un ancho en px y, opcional, una parte";
             return cmd->kind;
         }
         if (width < REMOTE_PREVIEW_MIN) width = REMOTE_PREVIEW_MIN;
         if (width > REMOTE_PREVIEW_MAX) width = REMOTE_PREVIEW_MAX;
         cmd->arg = slide;
         cmd->width = width;
+        cmd->step = step;
         cmd->kind = RC_PREVIEW;
     } else if (strcmp(verb, "open") == 0) {
         if (al == 0) {

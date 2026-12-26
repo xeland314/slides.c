@@ -134,15 +134,19 @@ Una línea por conexión; la respuesta es una línea JSON con el estado actual
 (o `"ok":false` y `"error"`):
 
 ```
-status | next | prev | first | last | goto N | open /ruta/absoluta.md | preview N ANCHO
+status | next | prev | first | last | goto N | open /ruta/absoluta.md | preview N ANCHO [PARTE]
 ```
 
 ```bash
 echo next | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/c-slides.sock
 ```
 
+Si la diapositiva tiene `<!-- pause -->`, `next` y `prev` pasan antes por sus partes. El estado
+incluye `step` (pausas ya pasadas) y `steps` (pausas en total, 0 si no tiene).
+
 `preview` no cambia nada: devuelve la diapositiva `N` (desde 0) de la presentación activa
-como `{"ok":true,"slide":N,"rev":R,"jpg":"<base64>"}`, con un ancho de 80 a 1280 px. El
+como `{"ok":true,"slide":N,"rev":R,"jpg":"<base64>"}`, con un ancho de 80 a 1280 px. Con `PARTE`,
+solo hasta esa pausa. El
 `rev` del estado cambia con la presentación, su recarga, el tema o el tamaño de la ventana:
 mientras sea el mismo, las miniaturas guardadas siguen valiendo.
 
@@ -158,7 +162,7 @@ Las rutas `/api/`, salvo `info` y `pair`, piden `Authorization: Bearer <token>`.
 | POST | `/api/unpair` | olvida este dispositivo |
 | GET | `/api/status` | estado (rutas relativas a la carpeta raíz) |
 | GET | `/api/events` | Server-Sent Events con el estado cada vez que cambia |
-| GET | `/api/preview` | `?slide=N&width=W` → miniatura `image/jpeg`; su `rev`, en la cabecera `X-Slides-Rev` |
+| GET | `/api/preview` | `?slide=N&width=W` (y `&step=P`, solo hasta esa pausa) → miniatura `image/jpeg`; su `rev`, en la cabecera `X-Slides-Rev` |
 | POST | `/api/command` | `{"action":"next\|prev\|first\|last\|goto","slide":N}` |
 | GET | `/api/presentations` | `.md` de la carpeta y subcarpetas (`?refresh=1` reindexa) |
 | POST | `/api/open` | `{"path":"sub/charla.md"}` |
