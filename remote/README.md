@@ -10,7 +10,7 @@ abierta y sus subcarpetas.
 
 | Parte | Dónde | Qué hace |
 | :--- | :--- | :--- |
-| `slides --remote` | `src/ui/remote.c` | Socket Unix local (permisos `0600`) con un protocolo de una línea por conexión |
+| `slides --remote` | `src/ui/remote.c` | Socket Unix local (solo para tu usuario) con un protocolo de una línea por conexión |
 | `slides-remote` | `remote/server` | Puente HTTP en la red local: emparejamiento por PIN, índice de presentaciones, historial |
 | Página web | `remote/server/web` | Presentador para el navegador; va incrustada en `slides-remote` |
 | App | `remote/mobile` | Mando, notas, navegador de carpetas y búsqueda (Android/iOS) |
@@ -29,11 +29,15 @@ aparece, escribe la IP que imprime `slides-remote` (p. ej. `192.168.1.20:8765`).
 Escribe el PIN, pulsa **Emparejar** y listo: el móvil queda emparejado, no hace
 falta repetirlo.
 
+En Windows es igual, con `slides.exe` y `slides-remote.exe` en dos terminales (Windows 10 1903 o
+posterior). La primera vez, el cortafuegos pregunta por `slides-remote.exe`: permítelo en redes
+**privadas**; si no, el móvil no podrá conectarse.
+
 ### Desde otra computadora
 
 Abre en un navegador la URL que imprime `slides-remote` (p. ej. `http://192.168.1.20:8765`) y
-escribe el PIN. No hay que instalar nada, así que vale Windows, macOS o Linux; la computadora
-que proyecta sí necesita Linux/BSD.
+escribe el PIN. No hay que instalar nada, así que vale Windows, macOS o Linux. La computadora
+que proyecta puede ser Linux/BSD o Windows.
 
 La página muestra la diapositiva actual, la siguiente, las notas, un cronómetro y la hora:
 
@@ -70,7 +74,7 @@ ocultas, `node_modules`, `vendor`, `build`, `dist` y `target` no se indexan.
 | :--- | :--- |
 | `--remote` | Activa el socket de control |
 | `--remote-root <dir>` | Carpeta raíz permitida (implica `--remote`) |
-| `--remote-socket <ruta>` | Ruta del socket. Por defecto `$XDG_RUNTIME_DIR/c-slides.sock` o `/tmp/c-slides-<uid>.sock` |
+| `--remote-socket <ruta>` | Ruta del socket. Por defecto `$XDG_RUNTIME_DIR/c-slides.sock` o `/tmp/c-slides-<uid>.sock`; en Windows, `%LOCALAPPDATA%\c-slides\c-slides.sock` |
 
 `slides-remote`:
 
@@ -79,7 +83,7 @@ ocultas, `node_modules`, `vendor`, `build`, `dist` y `target` no se indexan.
 | `-addr` | `:8765` | Dirección HTTP |
 | `-discover` | `:8766` | Puerto UDP de descubrimiento (`""` lo desactiva) |
 | `-socket` | igual que `slides` | Socket de `slides` |
-| `-db` | `~/.local/share/c-slides/remote.db` | Base de datos SQLite |
+| `-db` | `~/.local/share/c-slides/remote.db`; en Windows, `%LOCALAPPDATA%\c-slides\remote.db` | Base de datos SQLite |
 
 Subcomandos de administración:
 
@@ -91,7 +95,7 @@ slides-remote revoke all
 
 ## Seguridad
 
-- El socket de `slides` solo lo puede abrir tu usuario (`0600`).
+- El socket de `slides` solo lo puede abrir tu usuario (`0600`; en Windows, el permiso equivalente).
 - Cada PIN (6 dígitos, aleatorio) sirve para **un** emparejamiento y luego cambia.
   Tras 5 PIN erróneos, el emparejamiento se bloquea 60 s.
 - El token del móvil (256 bits) se guarda en SQLite solo como hash SHA-256.
@@ -191,12 +195,13 @@ flutter build apk --release     # APK en build/app/outputs/flutter-apk/
 
 ```bash
 make test          # incluye ports/python/test_remote.py (parser y socket)
+python ports/python/test_remote_win32.py   # en Windows, de extremo a extremo
 make test-remote   # servidor Go
 cd remote/mobile && flutter test
 ```
 
 ## Limitaciones
 
-- Solo Linux/BSD (X11 o Wayland): en Windows `--remote` avisa y no hace nada.
-- Desde el móvil se controla la pestaña activa; abrir una presentación ya abierta
+- En Windows no hay pestañas: abrir una presentación sustituye a la que estaba.
+- En Linux/BSD, desde el móvil se controla la pestaña activa; abrir una presentación ya abierta
   cambia a su pestaña.

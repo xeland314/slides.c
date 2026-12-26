@@ -311,7 +311,7 @@ También con el ratón: clic en una pestaña para activarla, en `×` para cerrar
 en el selector, clic para seleccionar y doble clic para abrir. En Windows se usa el diálogo nativo
 "Abrir archivo" cuando no se indica archivo (sin pestañas).
 
-### Control remoto desde el móvil u otra computadora (Linux)
+### Control remoto desde el móvil u otra computadora
 
 `--remote` abre un socket local para controlar la presentación desde la app móvil
 (`remote/mobile`, Flutter) a través del puente `slides-remote` (`remote/server`, Go + SQLite):
@@ -322,6 +322,8 @@ make remote
 ./slides --remote charlas/intro.md
 remote/server/slides-remote        # muestra la URL (vale en un navegador) y el PIN
 ```
+
+Funciona en Linux/BSD y en Windows (10 1903 o posterior).
 
 Detalles, seguridad y API en [`remote/README.md`](remote/README.md).
 
@@ -426,7 +428,8 @@ src/
     thememenu.c       Menú de temas en vivo (tecla T)
     presenter.c       Vista del presentador (tecla P)
     pathutil.c        Ruta real de un archivo (resuelve enlaces)
-    remote.c          Socket de control remoto (--remote, POSIX)
+    remote.c          Socket de control remoto (--remote)
+    remote_state.c    Estado y miniaturas para el control remoto
     help.c            Ayuda (--help / --version)
     help.h
     main.c            CLI + punto de entrada

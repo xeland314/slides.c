@@ -64,6 +64,22 @@ jobs:
         run: |
           $env:PATH = "${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;$env:PATH"
           ./.github/scripts/captura-windows.ps1
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: remote/server/go.mod
+          cache-dependency-path: remote/server/go.sum
+      - name: Compilar el puente
+        shell: pwsh
+        working-directory: remote/server
+        run: go build -o slides-remote.exe .
+      - name: Control remoto de extremo a extremo
+        run: python ports/python/test_remote_win32.py -v
+      - name: Otro usuario no puede usar el socket
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          $env:PATH = "${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;$env:PATH"
+          ./.github/scripts/otro-usuario.ps1
       - name: Guardar las imágenes para revisar el texto
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7

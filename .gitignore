@@ -30,3 +30,4 @@ src/ui/xdg-*-protocol.[ch]
 /slides.1
 bench/bench
 remote/server/slides-remote
+remote/server/slides-remote.exe

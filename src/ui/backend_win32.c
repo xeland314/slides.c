@@ -1,7 +1,9 @@
 #include "backend.h"
 #include "../core/internal.h"
 #include "../render/render_links.h"
+#include "pathutil.h"
 #include "presenter.h"
+#include "remote_state.h"
 #include "thememenu.h"
 #include <windows.h>
 #include <commdlg.h>
@@ -22,6 +24,8 @@ static int g_overview_active = 0;
 static double g_zoom = 1.0;
 static ThemeMenu g_tm;   // menú de temas (tecla T) y tema base
 static HWND g_main = NULL;
+static int g_view_w = WIN_W, g_view_h = WIN_H;   // tamaño de la ventana principal
+static void (*g_configure)(Slider *) = NULL;     // opciones de la línea de comandos
 
 #define OVERVIEW_COLS 4
 
@@ -240,7 +244,6 @@ void backend_enable_presenter(void) { g_presenter_wanted = 1; }
 static struct {
     HWND hwnd;               // NULL = cerrada
     DWORD start;             // origen del cronómetro
-    int view_w, view_h;      // tamaño de la ventana principal
     // Lo último dibujado
     DWORD sec;
     unsigned rev;
@@ -257,7 +260,7 @@ static void presenter_draw(HDC hdc, int w, int h) {
     cairo_surface_t *surface = cairo_win32_surface_create(hdc);
     cairo_t *cr = cairo_create(surface);
     presenter_render(&g_pw.view, cr, w, h, g_slider, g_current_slide,
-                     g_pw.view_w, g_pw.view_h, elapsed, clock);
+                     g_view_w, g_view_h, elapsed, clock);
     cairo_destroy(cr);
     cairo_surface_destroy(surface);
 }
@@ -266,14 +269,8 @@ static void presenter_draw(HDC hdc, int w, int h) {
 // cronómetro. Las miniaturas esperan a que termine la transición.
 static void presenter_tick(int in_transition) {
     if (!g_pw.hwnd) return;
-    RECT rect;
-    // Minimizada, la ventana principal mide 0: se conserva el último tamaño
-    if (GetClientRect(g_main, &rect) && rect.right > 0 && rect.bottom > 0) {
-        g_pw.view_w = rect.right;
-        g_pw.view_h = rect.bottom;
-    }
     DWORD sec = (GetTickCount() - g_pw.start) / 1000;
-    unsigned rev = presenter_rev(g_slider, g_pw.view_w, g_pw.view_h);
+    unsigned rev = presenter_rev(g_slider, g_view_w, g_view_h);
     int step = slider_step(g_slider, g_current_slide);
     int changed = rev != g_pw.rev || g_current_slide != g_pw.current || step != g_pw.step;
     if (sec == g_pw.sec && (!changed || in_transition)) return;
@@ -307,8 +304,6 @@ static LRESULT CALLBACK PresenterProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARA
 
 static void presenter_open(void) {
     g_pw.start = GetTickCount();
-    g_pw.view_w = WIN_W;
-    g_pw.view_h = WIN_H;
     g_pw.hwnd = CreateWindowEx(
         0, PRESENTER_CLASS, "Presentador",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE,
@@ -317,6 +312,81 @@ static void presenter_open(void) {
     );
     if (!g_pw.hwnd) fprintf(stderr, "No se pudo abrir la ventana del presentador\n");
     presenter_tick(0);
+}
+
+// ── Control remoto (--remote) ────────────────────────────────────────────────
+
+static int g_remote_wanted = 0;
+static const char *g_remote_sock = NULL;
+static char g_remote_root[PATH_MAX];
+static Remote g_remote = {.fd = -1};
+
+void backend_enable_remote(const char *sock_path, const char *root) {
+    g_remote_wanted = 1;
+    g_remote_sock = sock_path;
+    snprintf(g_remote_root, sizeof(g_remote_root), "%s", root ? root : ".");
+}
+
+// Sin pestañas, abrir sustituye la presentación actual. Si ya es esa, se queda
+// donde está, como en Linux/BSD. Devuelve NULL o el mensaje de error.
+static const char *open_replacing(const char *path) {
+    char real[PATH_MAX];
+    if (path_real(g_slider->filepath, real) && strcmp(real, path) == 0) return NULL;
+    Slider *s = slider_load(path);
+    if (!s) return "No se pudo cargar el archivo";
+    if (g_configure) g_configure(s);
+    slider_free(g_slider);
+    g_slider = s;
+    g_n_slides = slider_get_count(s);
+    g_current_slide = 0;
+    slider_goto(s, &g_current_slide, 0);
+    s->transition_type = TRANS_NONE;
+    thememenu_init(&g_tm, s);
+    g_slide_start_time = GetTickCount();
+    g_last_printed_slide = -1;
+    return NULL;
+}
+
+static void remote_poll(HWND hwnd) {
+    RemoteCmd rc;
+    int client;
+    while ((client = remote_accept(&g_remote, &rc)) >= 0) {
+        const char *err = NULL;
+        const char *file = g_slider->filepath;
+        RemoteView v = {"presenter", &file, 1, g_slider, g_current_slide, g_view_w, g_view_h};
+        if (rc.kind == RC_INVALID) {
+            err = rc.error;
+        } else if (rc.kind == RC_PREVIEW) {
+            err = remote_preview(client, &v, &rc);
+            if (!err) continue;
+        } else if (rc.kind != RC_STATUS) {
+            if (rc.kind == RC_OPEN) {
+                err = open_replacing(rc.path);
+                if (!err) fprintf(stderr, "[remote] Abierto %s\n", rc.path);
+            }
+            if (!err) {   // cierra vista general y menú de temas, como el teclado
+                g_overview_active = 0;
+                g_tm.open = 0;
+                InvalidateRect(hwnd, NULL, FALSE);
+            }
+            if (rc.kind == RC_NEXT) navigate_step(1, NULL, hwnd);
+            else if (rc.kind == RC_PREV) navigate_step(-1, NULL, hwnd);
+            else if (rc.kind == RC_FIRST) navigate_to(0, NULL, hwnd);
+            else if (rc.kind == RC_GOTO) navigate_to(rc.arg, NULL, hwnd);
+            else if (rc.kind == RC_LAST && g_current_slide != g_n_slides - 1)
+                navigate_to(g_n_slides - 1, NULL, hwnd);
+            if (g_current_slide != g_last_printed_slide) {
+                slider_print_notes(g_slider, g_current_slide);
+                g_last_printed_slide = g_current_slide;
+            }
+        }
+        file = g_slider->filepath;   // open la cambia
+        v.s = g_slider;
+        v.current = g_current_slide;
+        static char reply[24 * 1024];
+        remote_status_json(&v, g_remote.root, err, reply, sizeof(reply));
+        remote_reply(client, reply);
+    }
 }
 
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
@@ -362,6 +432,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 }
             }
         }
+        if (g_slider && g_remote.fd >= 0) remote_poll(hwnd);
         if (g_slider) {
             // Redibujar durante animaciones GIF o transiciones activas
             // (slider_render pone TRANS_NONE al dibujar el fotograma final)
@@ -589,6 +660,10 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         }
         break;
     case WM_SIZE:
+        if (wParam != SIZE_MINIMIZED && LOWORD(lParam) > 0 && HIWORD(lParam) > 0) {
+            g_view_w = LOWORD(lParam);   // minimizada mide 0: se conserva el último
+            g_view_h = HIWORD(lParam);
+        }
         InvalidateRect(hwnd, NULL, FALSE);
         return 0;
     case WM_DESTROY:
@@ -642,6 +717,7 @@ static Slider* run_single(Slider *s) {
     if (hwnd == NULL) return NULL;
     g_main = hwnd;
     if (g_presenter_wanted) presenter_open();
+    if (g_remote_wanted) remote_open(&g_remote, g_remote_sock, g_remote_root);
 
     // Timer para animaciones (16ms ~ 60fps)
     SetTimer(hwnd, 1, 16, NULL);
@@ -654,6 +730,7 @@ static Slider* run_single(Slider *s) {
     
     KillTimer(hwnd, 1);
     if (g_pw.hwnd) DestroyWindow(g_pw.hwnd);
+    if (g_remote.fd >= 0) remote_close(&g_remote);
 
     return g_slider;
 }
@@ -676,14 +753,9 @@ int backend_select(const char *name) {
     return strcmp(name, "auto") == 0 ? 0 : -1;
 }
 
-void backend_enable_remote(const char *sock_path, const char *root) {
-    (void)sock_path;
-    (void)root;
-    fprintf(stderr, "[remote] El control remoto aún no está disponible en Windows\n");
-}
-
 int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
     Slider *first = NULL;
+    g_configure = configure;
     for (int i = 0; i < n_initial; i++) {
         if (!initial[i]) continue;
         // Solo la primera presentación en Win32; el resto se libera

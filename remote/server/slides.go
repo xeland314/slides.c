@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os"
 	"strings"
 	"time"
 )
@@ -36,13 +35,6 @@ var ErrNotRunning = errors.New("slides no está en ejecución con --remote")
 type SlidesClient struct {
 	SocketPath string
 	Timeout    time.Duration
-}
-
-func DefaultSocketPath() string {
-	if rt := os.Getenv("XDG_RUNTIME_DIR"); rt != "" {
-		return rt + "/c-slides.sock"
-	}
-	return fmt.Sprintf("/tmp/c-slides-%d.sock", os.Getuid())
 }
 
 // roundTrip envía una línea y devuelve la línea JSON de respuesta.

@@ -37,7 +37,7 @@ void print_help(const char *prog) {
     printf("  --backend <name>        Window system: auto (default), wayland or x11\n");
     printf("  --remote                Enable remote control socket (see remote/README.md)\n");
     printf("  --remote-root <dir>     Folder the remote may open files from (default: first file's folder)\n");
-    printf("  --remote-socket <path>  Socket path (default: $XDG_RUNTIME_DIR/c-slides.sock)\n");
+    printf("  --remote-socket <path>  Socket path (default: $XDG_RUNTIME_DIR/c-slides.sock; Windows: %%LOCALAPPDATA%%\\c-slides\\c-slides.sock)\n");
     printf("  --num <hex>             Slide number color (e.g. '#565f89')\n");
     printf("  --table-hdr <hex>       Table header background (e.g. '#1a1b26')\n");
     printf("  --table-row <hex>       Table row background (e.g. '#24283b')\n");
