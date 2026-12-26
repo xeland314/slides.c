@@ -199,7 +199,8 @@ int main(int argc, char *argv[]) {
                 snprintf(root, sizeof(root), "%s", remote_root);
             } else if (n_ok > 0 && path_real(sliders[0]->filepath, real)) {
                 char *slash = strrchr(real, '/');
-                if (slash == real) slash[1] = '\0';
+                // "/x.md" y "C:/x.md": la raíz conserva la barra
+                if (slash && (slash == real || slash[-1] == ':')) slash[1] = '\0';
                 else if (slash) *slash = '\0';
                 snprintf(root, sizeof(root), "%s", real);
             }

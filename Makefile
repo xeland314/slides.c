@@ -83,12 +83,17 @@ LIBS = $(PKG_LIBS) $(PLATFORM_LIBS)
 # Fuentes y Objetos
 CORE_COMMON_SRC = src/core/parser.c src/core/navigate.c src/core/themes.c src/core/highlighter.c src/render/renderer.c src/render/render_util.c src/render/image_cache.c src/render/render_table.c src/render/render_code.c src/render/render_links.c src/render/render_transition.c src/render/render_layout.c src/render/export_png.c src/render/export_jpg.c src/render/export_pdf.c src/render/export_gif.c src/render/export_svg.c src/core/lexer_c.c src/core/lexer_py.c src/core/lexer_go.c src/core/lexer_js.c src/core/lexer_ts.c src/core/lexer_tsx.c src/core/lexer_html.c src/core/lexer_css.c src/core/lexer_sh.c
 # Selector de archivos y pestañas (solo cairo/pango; usados por backend_unix.c)
-UI_COMMON_SRC = src/ui/filepicker.c src/ui/filegrid.c src/ui/tabs.c src/ui/thememenu.c src/ui/presenter.c src/ui/remote.c
+UI_COMMON_SRC = src/ui/filepicker.c src/ui/filegrid.c src/ui/tabs.c src/ui/thememenu.c src/ui/presenter.c src/ui/pathutil.c src/ui/remote.c
 CORE_SRC = $(CORE_COMMON_SRC) $(UI_COMMON_SRC) $(BACKEND_SRC)
 CORE_OBJ = $(CORE_SRC:.c=.o)
 
 MAIN_SRC = src/ui/main.c src/ui/help.c
 MAIN_OBJ = $(MAIN_SRC:.c=.o)
+ifeq ($(OS),Windows_NT)
+    # Manifiesto de slides.exe: rutas y argumentos en UTF-8
+    WINDRES ?= windres
+    MAIN_OBJ += src/ui/slides_res.o
+endif
 
 # Dependencias de cabeceras generadas por el compilador (.d junto a cada .o):
 # un cambio en un .h recompila todos los .c que lo incluyen.
@@ -173,6 +178,9 @@ src/ui/platform_wayland.o: src/ui/xdg-shell-client-protocol.h src/ui/xdg-decorat
 # --- Regla genérica de compilación ---
 %.o: %.c
 	$(CC) $(CFLAGS) $(DEPFLAGS) -c $< -o $@
+
+src/ui/slides_res.o: src/ui/slides.rc src/ui/slides.manifest
+	$(WINDRES) -I src/ui $< -o $@
 
 -include $(DEPS)
 

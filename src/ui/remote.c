@@ -59,7 +59,9 @@ static int has_md_ext(const char *p) {
     return strcasecmp(dot, ".md") == 0 || strcasecmp(dot, ".markdown") == 0;
 }
 
-/* 1 si real está dentro de root (ambas rutas reales y absolutas) */
+/* 1 si real está dentro de root. Ambas salen de path_real(), que en Windows da las
+ * mayúsculas del disco: comparar exacto es correcto también allí (y necesario en
+ * carpetas que las distinguen, donde "Charlas" y "charlas" son dos). */
 static int inside_root(const char *real, const char *root) {
     size_t n = strlen(root);
     if (n == 0) return 0;
@@ -134,6 +136,13 @@ RemoteCmdKind remote_parse(const char *line, const char *root, RemoteCmd *cmd) {
             cmd->error = "la ruta está fuera de la carpeta abierta";
             return cmd->kind;
         }
+#ifdef _WIN32
+        /* "notas.txt:x.md" es un flujo oculto de notas.txt, no un Markdown */
+        if (strchr(real[1] == ':' ? real + 2 : real, ':')) {
+            cmd->error = "ruta inválida";
+            return cmd->kind;
+        }
+#endif
         if (!has_md_ext(real)) {
             cmd->error = "solo se pueden abrir archivos .md o .markdown";
             return cmd->kind;

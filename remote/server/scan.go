@@ -196,14 +196,19 @@ func ResolvePath(root, rel string) (string, error) {
 	if clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
 		return "", errOutsideRoot
 	}
+	// En Windows descarta además unidades (C:x.md), flujos (a.txt:b.md) y
+	// dispositivos (NUL)
+	if !filepath.IsLocal(clean) {
+		return "", errBadPath
+	}
 	if !isMarkdown(clean) {
 		return "", errNotMarkdown
 	}
-	realRoot, err := filepath.EvalSymlinks(root)
+	realRoot, err := realPath(root)
 	if err != nil {
 		return "", err
 	}
-	real, err := filepath.EvalSymlinks(filepath.Join(realRoot, clean))
+	real, err := realPath(filepath.Join(realRoot, clean))
 	if err != nil {
 		return "", errors.New("el archivo no existe")
 	}
