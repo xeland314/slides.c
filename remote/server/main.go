@@ -24,19 +24,8 @@ import (
 
 const version = "0.2.0"
 
-func defaultDBPath() string {
-	dir := os.Getenv("XDG_DATA_HOME")
-	if dir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "slides-remote.db"
-		}
-		dir = filepath.Join(home, ".local", "share")
-	}
-	return filepath.Join(dir, "c-slides", "remote.db")
-}
-
 func main() {
+	initConsole()
 	addr := flag.String("addr", ":8765", "dirección HTTP de escucha")
 	discover := flag.String("discover", ":8766", "dirección UDP de descubrimiento (vacío = desactivado)")
 	sock := flag.String("socket", DefaultSocketPath(), "socket de slides.c (--remote-socket)")

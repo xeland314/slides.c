@@ -21,7 +21,7 @@
  * el estado da `step` (pausas ya pasadas) y `steps` (pausas en total).
  *
  * Toda respuesta es una sola línea JSON: {"ok":true,...} o {"ok":false,"error":"..."}.
- * Solo existe en POSIX; en Windows remote_open() siempre falla. */
+ * En Windows también es un socket Unix; necesita Windows 10 1903 o posterior. */
 
 #define REMOTE_PREVIEW_MIN 80
 #define REMOTE_PREVIEW_MAX 1280
@@ -53,7 +53,8 @@ typedef struct {
     char root[PATH_MAX];      /* carpeta raíz permitida (ruta real) */
 } Remote;
 
-/* Ruta por defecto: $XDG_RUNTIME_DIR/c-slides.sock o /tmp/c-slides-<uid>.sock */
+/* Ruta por defecto: $XDG_RUNTIME_DIR/c-slides.sock o /tmp/c-slides-<uid>.sock; en
+ * Windows, %LOCALAPPDATA%\c-slides\c-slides.sock */
 void remote_default_path(char *out, size_t n);
 
 /* Abre el socket. sock_path NULL = ruta por defecto. root debe existir.
