@@ -87,7 +87,7 @@ func main() {
 	}
 	fmt.Println()
 	fmt.Printf("  Base de datos:    %s\n", *dbPath)
-	fmt.Println("  Conecta la app a:")
+	fmt.Println("  Conecta la app, o abre en un navegador:")
 	for _, ip := range lanAddrs() {
 		fmt.Printf("    http://%s:%d\n", ip, port)
 	}

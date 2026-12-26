@@ -292,7 +292,7 @@ También con el ratón: clic en una pestaña para activarla, en `×` para cerrar
 en el selector, clic para seleccionar y doble clic para abrir. En Windows se usa el diálogo nativo
 "Abrir archivo" cuando no se indica archivo (sin pestañas).
 
-### Control remoto desde el móvil (Linux)
+### Control remoto desde el móvil u otra computadora (Linux)
 
 `--remote` abre un socket local para controlar la presentación desde la app móvil
 (`remote/mobile`, Flutter) a través del puente `slides-remote` (`remote/server`, Go + SQLite):
@@ -301,7 +301,7 @@ pasar diapositivas, ver la actual y la siguiente en miniatura, leer las notas y 
 ```bash
 make remote
 ./slides --remote charlas/intro.md
-remote/server/slides-remote        # muestra la URL y el PIN para emparejar
+remote/server/slides-remote        # muestra la URL (vale en un navegador) y el PIN
 ```
 
 Detalles, seguridad y API en [`remote/README.md`](remote/README.md).

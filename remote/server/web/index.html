@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>C-Slides · Presentador</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+
+<main id="connect" hidden>
+  <form id="pair-form">
+    <h1><img src="logo.png" alt="" width="56" height="56"> C-Slides</h1>
+    <p>Escribe el PIN que muestra <code>slides-remote</code> en la computadora que presenta.</p>
+    <label>PIN
+      <input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required>
+    </label>
+    <label>Nombre de este equipo
+      <input id="device" maxlength="64" autocomplete="off">
+    </label>
+    <button class="primary" type="submit">Emparejar</button>
+    <p id="pair-error" class="error" role="alert"></p>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <header>
+    <div class="timer">
+      <output id="elapsed" aria-label="Tiempo transcurrido">00:00</output>
+      <button id="timer-toggle" type="button">Pausar</button>
+      <button id="timer-reset" type="button" title="Tecla R">Reiniciar</button>
+    </div>
+    <div class="where"><strong id="position">–</strong><span id="file"></span></div>
+    <div class="right">
+      <span id="state" role="status"></span>
+      <time id="clock"></time>
+    </div>
+  </header>
+
+  <p id="message" hidden></p>
+
+  <div id="stage">
+    <section id="now" aria-label="Diapositiva actual">
+      <h2>Ahora</h2>
+      <div class="shot"><img id="img-now" alt=""><span id="alt-now"></span></div>
+    </section>
+    <section id="next" aria-label="Diapositiva siguiente">
+      <h2>Siguiente</h2>
+      <div class="shot"><img id="img-next" alt=""><span id="alt-next"></span></div>
+    </section>
+    <section id="notes-box" aria-label="Notas">
+      <h2>Notas
+        <span class="zoom">
+          <button id="notes-minus" type="button" aria-label="Letra más pequeña" title="Tecla −">A−</button>
+          <button id="notes-plus" type="button" aria-label="Letra más grande" title="Tecla +">A+</button>
+        </span>
+      </h2>
+      <div id="notes" tabindex="0"></div>
+    </section>
+  </div>
+
+  <nav aria-label="Control">
+    <button id="open" type="button" title="Tecla O">Presentaciones</button>
+    <form id="goto-form"><label>Ir a <input id="goto" type="number" min="1" title="Tecla G"></label></form>
+    <span class="grow"></span>
+    <button data-cmd="first" type="button" title="Inicio">Primera</button>
+    <button data-cmd="prev" type="button" class="big" title="←">Anterior</button>
+    <button data-cmd="next" type="button" class="big primary" title="→ o espacio">Siguiente</button>
+    <button data-cmd="last" type="button" title="Fin">Última</button>
+    <span class="grow"></span>
+    <button id="unpair" type="button">Desemparejar</button>
+  </nav>
+</div>
+
+<dialog id="picker" aria-labelledby="picker-title">
+  <h2 id="picker-title">Presentaciones</h2>
+  <input id="filter" type="search" placeholder="Filtrar por título o ruta" aria-label="Filtrar">
+  <ul id="list"></ul>
+  <p id="picker-error" class="error" role="alert"></p>
+  <div class="row"><button id="refresh" type="button">Actualizar</button><button id="picker-close" type="button">Cerrar</button></div>
+</dialog>
+
+<noscript>Esta página necesita JavaScript.</noscript>
+</body>
+</html>
