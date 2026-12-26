@@ -38,7 +38,7 @@ Enter or click applies, Esc or T closes. If the presentation was opened with cus
 colors (frontmatter or CLI), that base theme is listed first as "personalizado".
 .TP
 .B P
-Presenter window (Linux/BSD only): notes, current and next slide, timer and clock. It also accepts
+Presenter window: notes, current and next slide, timer and clock. It also accepts
 the navigation keys. Esc or P closes it.
 .TP
 .B R
@@ -68,7 +68,7 @@ Transition duration in milliseconds, from 0 (instant cut) to 10000. Default: 300
 Overrides the \fBtransition-ms\fR frontmatter key.
 .TP
 .BR \-\-presenter
-Open the presenter window at startup (Linux/BSD only).
+Open the presenter window at startup.
 .TP
 .BR \-\-backend " " \fIname\fR
 Window system: \fBauto\fR (default; Wayland in a Wayland session, otherwise X11),
