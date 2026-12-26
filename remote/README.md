@@ -1,17 +1,18 @@
 # Control remoto para C-Slides
 
-Controla `slides` desde el móvil: pasa diapositivas, salta a cualquiera, mira la siguiente, lee las
+Controla `slides` desde el móvil o desde el navegador de otra computadora: pasa diapositivas, salta a cualquiera, mira la siguiente, lee las
 notas del presentador y cambia de presentación entre los `.md` de la carpeta
 abierta y sus subcarpetas.
 
 ```
- App móvil (Flutter) ──HTTP/SSE, LAN──▶ slides-remote (Go + SQLite) ──socket Unix──▶ slides --remote
+ App móvil o navegador ──HTTP/SSE, LAN──▶ slides-remote (Go + SQLite) ──socket Unix──▶ slides --remote
 ```
 
 | Parte | Dónde | Qué hace |
 | :--- | :--- | :--- |
 | `slides --remote` | `src/ui/remote.c` | Socket Unix local (permisos `0600`) con un protocolo de una línea por conexión |
 | `slides-remote` | `remote/server` | Puente HTTP en la red local: emparejamiento por PIN, índice de presentaciones, historial |
+| Página web | `remote/server/web` | Presentador para el navegador; va incrustada en `slides-remote` |
 | App | `remote/mobile` | Mando, notas, navegador de carpetas y búsqueda (Android/iOS) |
 
 ## Uso
@@ -27,6 +28,26 @@ En la app, el servidor aparece solo en **En tu red** (descubrimiento UDP). Si no
 aparece, escribe la IP que imprime `slides-remote` (p. ej. `192.168.1.20:8765`).
 Escribe el PIN, pulsa **Emparejar** y listo: el móvil queda emparejado, no hace
 falta repetirlo.
+
+### Desde otra computadora
+
+Abre en un navegador la URL que imprime `slides-remote` (p. ej. `http://192.168.1.20:8765`) y
+escribe el PIN. No hay que instalar nada, así que vale Windows, macOS o Linux; la computadora
+que proyecta sí necesita Linux/BSD.
+
+La página muestra la diapositiva actual, la siguiente, las notas, un cronómetro y la hora:
+
+| Tecla | Acción |
+| :--- | :--- |
+| `→` `AvPág` `Espacio` `Intro` | Siguiente |
+| `←` `RePág` `Retroceso` | Anterior |
+| `Inicio` / `Fin` | Primera / última |
+| `G` | Ir a una diapositiva |
+| `O` | Presentaciones de la carpeta |
+| `R` | Reiniciar el cronómetro |
+| `+` / `-` | Tamaño de las notas |
+
+El navegador guarda el token hasta que pulses **Desemparejar**: hazlo si la computadora no es tuya.
 
 ### Carpeta abierta
 
@@ -127,10 +148,11 @@ mientras sea el mismo, las miniaturas guardadas siguen valiendo.
 
 ## API HTTP
 
-Todas salvo `info` y `pair` piden `Authorization: Bearer <token>`.
+Las rutas `/api/`, salvo `info` y `pair`, piden `Authorization: Bearer <token>`.
 
 | Método | Ruta | Cuerpo / respuesta |
 | :--- | :--- | :--- |
+| GET | `/` | página web (sin token: no contiene datos) |
 | GET | `/api/info` | versión y si `slides` está corriendo |
 | POST | `/api/pair` | `{"pin","device"}` → `{"token"}` |
 | POST | `/api/unpair` | olvida este dispositivo |

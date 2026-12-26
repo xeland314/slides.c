@@ -93,6 +93,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("GET /api/presentations", s.auth(s.handlePresentations))
 	mux.Handle("POST /api/open", s.auth(s.handleOpen))
 	mux.Handle("GET /api/recent", s.auth(s.handleRecent))
+	mux.Handle("GET /", webHandler())
 	return logRequests(mux)
 }
 
@@ -126,6 +127,7 @@ func logRequests(h http.Handler) http.Handler {
 		h.ServeHTTP(w, r)
 		switch r.URL.Path {
 		case "/api/events", "/api/status", "/api/preview": // demasiado frecuentes
+		case "/app.js", "/style.css", "/logo.png":
 		default:
 			log.Printf("%s %s %s (%s)", r.RemoteAddr, r.Method, r.URL.Path, time.Since(start).Round(time.Millisecond))
 		}

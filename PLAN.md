@@ -11,12 +11,12 @@ Solo lo pendiente; lo ya hecho está en el historial de git y en el README.
 Ver las notas, la diapositiva actual, la siguiente y el cronómetro, y pasar diapositivas, desde
 otra computadora.
 
-1. **Página web servida por `slides-remote`**, con el mismo PIN y la misma API que la app. Sirve
-   para cualquier sistema con navegador, sin instalar nada. La computadora que proyecta sigue
-   necesitando Linux/BSD.
-2. **Ventana del presentador en Windows** (`P`): `presenter.c` ya dibuja sin depender del sistema;
+Hecho: la página web de `slides-remote`, para cualquier sistema con navegador. Falta que la
+computadora que proyecta pueda ser Windows:
+
+1. **Ventana del presentador en Windows** (`P`): `presenter.c` ya dibuja sin depender del sistema;
    falta la segunda ventana en `backend_win32.c`.
-3. **`--remote` en Windows**, para proyectar desde Windows y controlarlo desde fuera: otro canal en
+2. **`--remote` en Windows**, para proyectar desde Windows y controlarlo desde fuera: otro canal en
    lugar del socket Unix, con las mismas reglas de seguridad (`remote_parse()` valida las rutas).
 
 ## Conversor de PowerPoint a Markdown
@@ -33,6 +33,10 @@ dentro de `slides`. Google Slides entra por la misma vía: Archivo > Descargar >
 - **Diapositivas de diseño libre** (SmartArt, gráficos, cajas superpuestas): opción de usar una
   imagen de la diapositiva entera con `fit=background`, hecha con LibreOffice si está instalado.
 - Al terminar, un resumen de lo que se perdió en cada diapositiva.
+
+Visto en 17 `.pptx` reales de 2018 (222 diapositivas): casi la mitad no tiene título en su
+marcador (hay que deducirlo o dejarla sin él); solo una presentación anima objetos, y 36 de sus 37
+entradas son de imágenes, así que `pause` debe valer también entre imágenes, no solo entre líneas.
 
 Primera versión: texto, imágenes, tablas, notas y resumen. Después, `pause` y sus conversiones.
 
