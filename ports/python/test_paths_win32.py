@@ -25,7 +25,9 @@ class RemoteCmd(ctypes.Structure):
 
 
 def junction(link, target):
-    subprocess.run(["cmd", "/c", "mklink", "/J", link, target], check=True, capture_output=True)
+    # mklink no acepta '/', que es lo que da el Python de MSYS2
+    args = [p.replace("/", "\\") for p in (link, target)]
+    subprocess.run(["cmd", "/c", "mklink", "/J", *args], check=True, capture_output=True)
 
 
 @unittest.skipUnless(sys.platform == "win32", "solo Windows")
