@@ -21,23 +21,11 @@ computadora que proyecta pueda ser Windows:
 
 ## Conversor de PowerPoint a Markdown
 
-Script aparte (`tools/pptx2slides.py`, solo biblioteca estándar: un `.pptx` es un ZIP con XML), no
-dentro de `slides`. Google Slides entra por la misma vía: Archivo > Descargar > `.pptx`.
+Hecho: `tools/pptx2slides.py`. Falta:
 
-- **Se convierte**: títulos, listas con niveles, negrita y cursiva, enlaces, tablas, imágenes
-  (a una carpeta junto al `.md`) y notas.
-- **Transiciones**: fundido a `fade` y empujar/desplazar a `slide-*`; el resto, sin transición y con aviso.
-- **Animaciones de objetos**: las entradas «al hacer clic» se convierten en `<!-- pause -->`, que ya
-  existe; énfasis, trayectorias y salidas no tienen equivalente y se descartan con aviso.
-- **Diapositivas de diseño libre** (SmartArt, gráficos, cajas superpuestas): opción de usar una
-  imagen de la diapositiva entera con `fit=background`, hecha con LibreOffice si está instalado.
-- Al terminar, un resumen de lo que se perdió en cada diapositiva.
-
-Visto en 17 `.pptx` reales de 2018 (222 diapositivas): casi la mitad no tiene título en su
-marcador (hay que deducirlo o dejarla sin él); solo una presentación anima objetos, y 36 de sus 37
-entradas son de imágenes.
-
-Primera versión: texto, imágenes, tablas, notas y resumen. Después, las animaciones.
+- **Recortes**: hoy la imagen sale entera; recortarla necesita decodificarla o una opción `crop` en `img:`.
+- **Gráficos**: pasar sus datos a una tabla (hoy, solo como imagen con `--as-image`).
+- Probarlo con presentaciones de Google Slides con animaciones.
 
 ## Funcionalidades
 
