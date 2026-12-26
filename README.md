@@ -323,6 +323,25 @@ remote/server/slides-remote        # muestra la URL (vale en un navegador) y el 
 
 Detalles, seguridad y API en [`remote/README.md`](remote/README.md).
 
+### Convertir desde PowerPoint o Google Slides
+
+```bash
+python3 tools/pptx2slides.py charla.pptx     # crea charla.md y charla_img/
+./slides charla.md
+```
+
+Solo necesita Python 3. Google Slides vale descargando la presentación como `.pptx`; los `.ppt`
+antiguos hay que guardarlos antes en ese formato.
+
+- **Se convierte**: títulos, listas, negrita y cursiva, enlaces, tablas, imágenes con su pie, fondos,
+  notas, transiciones de fundido y empuje, y las animaciones de entrada al hacer clic, como `<!-- pause -->`.
+- **No se conserva**: la posición exacta, los colores y fuentes (elige un tema claro u oscuro según el
+  original), flechas, recortes, audio, vídeo y los demás efectos. Al terminar dice qué se pierde en
+  cada diapositiva; si el contenido no cabe, la reparte en varias «(cont.)».
+- **Gráficos, SmartArt y diseños libres**: `--as-image 3,7` pone esas diapositivas enteras como imagen, y
+  `--as-image auto`, todas las que tengan gráficos o SmartArt. Necesita LibreOffice y `pdftoppm`.
+- `-o salida.md`, `--theme nord` y `--force` (sobrescribe el `.md`). Repasa el resultado antes de presentar.
+
 ### Modo kiosk
 `--kiosk N` avanza automáticamente a la siguiente diapositiva cada N segundos. Al llegar a la última, vuelve a la primera en bucle infinito. Ideal para vitrinas, displays públicos o ferias. La navegación manual resetea el contador.
 
@@ -356,6 +375,7 @@ Referencia, recetas y limitaciones en [`docs/images.md`](docs/images.md).
 ./slides examples/images_layout.md
 ./slides examples/cover_end.md            # portada, cierre, pie y fondo de imagen
 ./slides examples/transitions.md
+./slides examples/pause.md                # mostrar por partes
 ./slides examples/custom_colors.md
 ./slides --palette dracula examples/frontmatter.md
 ./slides examples/img_config.md

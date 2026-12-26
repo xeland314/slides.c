@@ -11,6 +11,7 @@ Código, comentarios, mensajes de commit y textos de usuario van **en español**
 | `src/ui` | C | `backend_unix.c` (bucle de Linux/BSD) sobre `platform.h` (`platform_x11.c`, `platform_wayland.c`), `backend_win32.c`, selector, pestañas, menú de temas, `remote.c` |
 | `slider.h` | C | API pública de `libslider.so` (la usan los tests de Python) |
 | `ports/python` | Python | Tests con ctypes sobre `libslider.so` |
+| `tools/pptx2slides.py` | Python | Conversor de `.pptx` a Markdown de C-Slides, solo biblioteca estándar |
 | `remote/server` | Go 1.24 | `slides-remote`: puente HTTP/SSE ↔ socket de slides, SQLite (`modernc.org/sqlite`, sin cgo) |
 | `remote/mobile` | Flutter/Dart | App móvil (Android/iOS) |
 
