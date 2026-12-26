@@ -122,7 +122,7 @@ static void render_overview(HDC hdc, int w, int h) {
         cairo_scale(cr, s, s);
         cairo_rectangle(cr, 0, 0, w, h);
         cairo_clip(cr);
-        slider_render(g_slider, i, cr, w, h, 0.0);
+        slider_render_static(g_slider, i, cr, w, h);
         cairo_restore(cr);
 
         // Border

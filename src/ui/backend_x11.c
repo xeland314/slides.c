@@ -996,7 +996,7 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
             cairo_scale(cr, scl, scl);
             cairo_rectangle(cr, 0, 0, win_w, view_h);
             cairo_clip(cr);
-            slider_render(s, i, cr, win_w, view_h, 0.0);
+            slider_render_static(s, i, cr, win_w, view_h);
             cairo_restore(cr);
 
             cairo_rectangle(cr, cx + 2, cy + 2, tw - 4, cell_h - 4);

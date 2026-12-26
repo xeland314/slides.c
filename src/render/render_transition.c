@@ -41,6 +41,17 @@ static void render_static(Slider *s, int idx, cairo_t *cr, int w, int h) {
     s->transition_type = saved_type;
 }
 
+void slider_render_static(Slider *s, int idx, cairo_t *cr, int w, int h) {
+    if (!s || idx < 0 || idx >= s->n_slides) return;
+    int was = rendering;
+    rendering = 1;   /* no tirar la cache de una transición en curso */
+    SET_COLOR(cr, s->theme->bg);
+    cairo_rectangle(cr, 0, 0, w, h);
+    cairo_fill(cr);
+    render_static(s, idx, cr, w, h);
+    rendering = was;
+}
+
 /* Dibuja ambas diapositivas en la cache. Devuelve 0 si no hay superficies. */
 static int cache_fill(Slider *s, int from_idx, int to_idx, cairo_t *cr, int win_w, int win_h) {
     transition_cache_free();
