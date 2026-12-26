@@ -9,6 +9,7 @@ libslider.so
 slides_ada
 ports/dart/build/
 ports/python/__pycache__/
+tools/__pycache__/
 slides.exe
 slider.dll
 ports/libslider.dll
