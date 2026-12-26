@@ -56,6 +56,13 @@ jobs:
           ./slides.exe --version
           ./slides.exe examples/cover_end.md --export png --slide 1
           test -s slide_2.png
+      - name: Guardar la imagen para revisar el texto
+        uses: actions/upload-artifact@v7
+        with:
+          name: captura-windows
+          path: slide_2.png
+          if-no-files-found: error
+          retention-days: 14
 
   go:
     name: Puente (Go)
