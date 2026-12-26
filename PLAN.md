@@ -11,13 +11,11 @@ Solo lo pendiente; lo ya hecho está en el historial de git y en el README.
 Ver las notas, la diapositiva actual, la siguiente y el cronómetro, y pasar diapositivas, desde
 otra computadora.
 
-Hecho: la página web de `slides-remote`, para cualquier sistema con navegador. Falta que la
-computadora que proyecta pueda ser Windows:
+Hecho: la página web de `slides-remote`, para cualquier sistema con navegador, y la ventana del
+presentador (`P`) en Windows. Falta:
 
-1. **Ventana del presentador en Windows** (`P`): `presenter.c` ya dibuja sin depender del sistema;
-   falta la segunda ventana en `backend_win32.c`.
-2. **`--remote` en Windows**, para proyectar desde Windows y controlarlo desde fuera: otro canal en
-   lugar del socket Unix, con las mismas reglas de seguridad (`remote_parse()` valida las rutas).
+- **`--remote` en Windows**, para proyectar desde Windows y controlarlo desde fuera: otro canal en
+  lugar del socket Unix, con las mismas reglas de seguridad (`remote_parse()` valida las rutas).
 
 ## Conversor de PowerPoint a Markdown
 

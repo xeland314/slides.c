@@ -132,7 +132,7 @@ Al cargar un archivo dividido se muestra en la terminal: `[slides] Auto-divisió
 - `<!-- notes: texto -->` en una línea
 - `<!-- notes:` ... `-->` multilinea
 - Se imprimen en la terminal al navegar
-- `P` (o `--presenter`) abre la **ventana del presentador**, solo en Linux/BSD: notas, diapositiva actual
+- `P` (o `--presenter`) abre la **ventana del presentador**: notas, diapositiva actual
   y siguiente, cronómetro y hora. Llévala a la pantalla del portátil y deja la principal en el
   proyector. `R` reinicia el cronómetro; se puede pasar de diapositiva desde ella.
 
@@ -236,7 +236,7 @@ man slides
 | `--kiosk <sec>` | Avance automático cada N segundos (bucle infinito) |
 | `--auto-advance <sec>` | Igual que --kiosk |
 | `--transition-ms <ms>` | Duración de las transiciones, 0-10000 (por defecto 300; 0 = corte instantáneo) |
-| `--presenter` | Abre la ventana del presentador al arrancar (solo Linux/BSD) |
+| `--presenter` | Abre la ventana del presentador al arrancar |
 | `--backend <nombre>` | Sistema de ventanas: `auto` (por defecto), `wayland` o `x11` |
 | `--remote` | Control remoto desde el móvil (ver [`remote/README.md`](remote/README.md)) |
 | `--remote-root <dir>` | Carpeta que el móvil puede abrir (por defecto, la del primer archivo) |
@@ -266,7 +266,7 @@ de colores y su uso en frontmatter está en [`docs/colors.md`](docs/colors.md).
 | `N` | Mostrar/ocultar número de slide y barra de progreso |
 | `T` | Menú de temas: cambia el tema en vivo |
 | `→` `←` `↑` `↓` `Enter` | Navegar y aplicar en el menú de temas (`Esc`/`T` cierra) |
-| `P` | Ventana del presentador: notas, siguiente y cronómetro (solo Linux/BSD) |
+| `P` | Ventana del presentador: notas, siguiente y cronómetro |
 | `R` | Reiniciar el cronómetro del presentador |
 | `Q` | Salir |
 
@@ -422,7 +422,7 @@ src/
     filegrid.c        Vista de carpeta con miniaturas (Ctrl+A, Linux/BSD)
     tabs.c            Pestañas de presentaciones
     thememenu.c       Menú de temas en vivo (tecla T)
-    presenter.c       Vista del presentador (tecla P, Linux/BSD)
+    presenter.c       Vista del presentador (tecla P)
     remote.c          Socket de control remoto (--remote, POSIX)
     help.c            Ayuda (--help / --version)
     help.h

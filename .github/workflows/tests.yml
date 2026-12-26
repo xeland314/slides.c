@@ -45,6 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: msys2/setup-msys2@v2
+        id: msys2
         with:
           msystem: MINGW64
           update: true
@@ -56,11 +57,19 @@ jobs:
           ./slides.exe --version
           ./slides.exe examples/cover_end.md --export png --slide 1
           test -s slide_2.png
-      - name: Guardar la imagen para revisar el texto
+      - name: Abrir las ventanas y capturarlas
+        shell: pwsh
+        run: |
+          $env:PATH = "${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;$env:PATH"
+          ./.github/scripts/captura-windows.ps1
+      - name: Guardar las imágenes para revisar el texto
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: captura-windows
-          path: slide_2.png
+          path: |
+            slide_2.png
+            ventana-*.png
           if-no-files-found: error
           retention-days: 14
 

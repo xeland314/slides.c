@@ -1,6 +1,7 @@
 #include "backend.h"
 #include "../core/internal.h"
 #include "../render/render_links.h"
+#include "presenter.h"
 #include "thememenu.h"
 #include <windows.h>
 #include <commdlg.h>
@@ -8,6 +9,7 @@
 #include <cairo/cairo-win32.h>
 #include <stdio.h>
 #include <sys/stat.h>
+#include <time.h>
 
 static Slider *g_slider = NULL;
 static int g_current_slide = 0;
@@ -19,6 +21,7 @@ static int g_last_printed_slide = -1;
 static int g_overview_active = 0;
 static double g_zoom = 1.0;
 static ThemeMenu g_tm;   // menú de temas (tecla T) y tema base
+static HWND g_main = NULL;
 
 #define OVERVIEW_COLS 4
 
@@ -204,28 +207,124 @@ static void render_frame(HDC hdc, int w, int h) {
     cairo_surface_destroy(surface);
 }
 
+// Dibuja en memoria y copia el resultado de una vez, para evitar el parpadeo
+static void paint_buffered(HWND hwnd, void (*draw)(HDC, int, int)) {
+    PAINTSTRUCT ps;
+    HDC hdc = BeginPaint(hwnd, &ps);
+    RECT rect;
+    GetClientRect(hwnd, &rect);
+    if (rect.right > 0 && rect.bottom > 0) {
+        HDC memdc = CreateCompatibleDC(hdc);
+        HBITMAP membmp = CreateCompatibleBitmap(hdc, rect.right, rect.bottom);
+        HGDIOBJ old = SelectObject(memdc, membmp);
+
+        draw(memdc, rect.right, rect.bottom);
+        BitBlt(hdc, 0, 0, rect.right, rect.bottom, memdc, 0, 0, SRCCOPY);
+
+        SelectObject(memdc, old);   // un mapa de bits seleccionado no se puede borrar
+        DeleteObject(membmp);
+        DeleteDC(memdc);
+    }
+    EndPaint(hwnd, &ps);
+}
+
+// ── Ventana del presentador (P o --presenter) ───────────────────────────────
+
+#define PRESENTER_CLASS "CSlidesPresenterClass"
+#define PRESENTER_WIN_W 1100
+#define PRESENTER_WIN_H 650
+
+static int g_presenter_wanted = 0;
+void backend_enable_presenter(void) { g_presenter_wanted = 1; }
+
+static struct {
+    HWND hwnd;               // NULL = cerrada
+    DWORD start;             // origen del cronómetro
+    int view_w, view_h;      // tamaño de la ventana principal
+    // Lo último dibujado
+    DWORD sec;
+    unsigned rev;
+    int current, step;
+    PresenterView view;
+} g_pw;
+
+static void presenter_draw(HDC hdc, int w, int h) {
+    char clock[16];
+    time_t now = time(NULL);
+    strftime(clock, sizeof(clock), "%H:%M", localtime(&now));
+    DWORD elapsed = GetTickCount() - g_pw.start;
+
+    cairo_surface_t *surface = cairo_win32_surface_create(hdc);
+    cairo_t *cr = cairo_create(surface);
+    presenter_render(&g_pw.view, cr, w, h, g_slider, g_current_slide,
+                     g_pw.view_w, g_pw.view_h, elapsed, clock);
+    cairo_destroy(cr);
+    cairo_surface_destroy(surface);
+}
+
+// Pide redibujar si cambió algo de lo que se ve, o cada segundo por el
+// cronómetro. Las miniaturas esperan a que termine la transición.
+static void presenter_tick(int in_transition) {
+    if (!g_pw.hwnd) return;
+    RECT rect;
+    // Minimizada, la ventana principal mide 0: se conserva el último tamaño
+    if (GetClientRect(g_main, &rect) && rect.right > 0 && rect.bottom > 0) {
+        g_pw.view_w = rect.right;
+        g_pw.view_h = rect.bottom;
+    }
+    DWORD sec = (GetTickCount() - g_pw.start) / 1000;
+    unsigned rev = presenter_rev(g_slider, g_pw.view_w, g_pw.view_h);
+    int step = slider_step(g_slider, g_current_slide);
+    int changed = rev != g_pw.rev || g_current_slide != g_pw.current || step != g_pw.step;
+    if (sec == g_pw.sec && (!changed || in_transition)) return;
+    g_pw.sec = sec;
+    g_pw.rev = rev;
+    g_pw.current = g_current_slide;
+    g_pw.step = step;
+    InvalidateRect(g_pw.hwnd, NULL, FALSE);
+}
+
+static LRESULT CALLBACK PresenterProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
+    switch (uMsg) {
+    case WM_PAINT:
+        paint_buffered(hwnd, presenter_draw);
+        return 0;
+    case WM_SIZE:
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+    case WM_KEYDOWN:
+        // Comparte el teclado con la ventana principal, salvo Esc
+        if (wParam == VK_ESCAPE) DestroyWindow(hwnd);
+        else SendMessage(g_main, uMsg, wParam, lParam);
+        return 0;
+    case WM_DESTROY:   // cerrarla no termina el programa
+        presenter_free(&g_pw.view);
+        g_pw.hwnd = NULL;
+        return 0;
+    }
+    return DefWindowProc(hwnd, uMsg, wParam, lParam);
+}
+
+static void presenter_open(void) {
+    g_pw.start = GetTickCount();
+    g_pw.view_w = WIN_W;
+    g_pw.view_h = WIN_H;
+    g_pw.hwnd = CreateWindowEx(
+        0, PRESENTER_CLASS, "Presentador",
+        WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+        CW_USEDEFAULT, CW_USEDEFAULT, PRESENTER_WIN_W, PRESENTER_WIN_H,
+        NULL, NULL, GetModuleHandle(NULL), NULL
+    );
+    if (!g_pw.hwnd) fprintf(stderr, "No se pudo abrir la ventana del presentador\n");
+    presenter_tick(0);
+}
+
 LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     int dirty = 0;
     switch (uMsg) {
-    case WM_PAINT: {
-        PAINTSTRUCT ps;
-        HDC hdc = BeginPaint(hwnd, &ps);
-        RECT rect;
-        GetClientRect(hwnd, &rect);
-        
-        // Double buffering básico para evitar parpadeo
-        HDC memdc = CreateCompatibleDC(hdc);
-        HBITMAP membmp = CreateCompatibleBitmap(hdc, rect.right, rect.bottom);
-        SelectObject(memdc, membmp);
-        
-        render_frame(memdc, rect.right, rect.bottom);
-        BitBlt(hdc, 0, 0, rect.right, rect.bottom, memdc, 0, 0, SRCCOPY);
-        
-        DeleteObject(membmp);
-        DeleteDC(memdc);
-        EndPaint(hwnd, &ps);
+    case WM_PAINT:
+        paint_buffered(hwnd, render_frame);
         return 0;
-    }
     case WM_TIMER: {
         static DWORD last_check_time = 0;
         DWORD now_time = GetTickCount();
@@ -276,6 +375,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                     if (!navigate_step(1, NULL, hwnd)) navigate_to(0, NULL, hwnd);
                 }
             }
+            presenter_tick(g_slider->transition_type != TRANS_NONE);
         }
         return 0;
     }
@@ -472,6 +572,17 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             toggle_fullscreen(hwnd);
             dirty = 1;
             break;
+        case 'P':
+            if (lParam & (1 << 30)) break;   // repetición al mantenerla pulsada
+            if (g_pw.hwnd) DestroyWindow(g_pw.hwnd);
+            else presenter_open();
+            break;
+        case 'R':
+            if (g_pw.hwnd) {
+                g_pw.start = GetTickCount();
+                InvalidateRect(g_pw.hwnd, NULL, FALSE);
+            }
+            break;
         case 'N':
             if (g_slider) { g_slider->hide_num = !g_slider->hide_num; dirty = 1; }
             break;
@@ -517,6 +628,10 @@ static Slider* run_single(Slider *s) {
 
     if (!RegisterClass(&wc)) return NULL;
 
+    wc.lpfnWndProc   = PresenterProc;
+    wc.lpszClassName = PRESENTER_CLASS;
+    RegisterClass(&wc);
+
     HWND hwnd = CreateWindowEx(
         0, CLASS_NAME, "C-Slides (Win32)",
         WS_OVERLAPPEDWINDOW | WS_VISIBLE,
@@ -525,6 +640,8 @@ static Slider* run_single(Slider *s) {
     );
 
     if (hwnd == NULL) return NULL;
+    g_main = hwnd;
+    if (g_presenter_wanted) presenter_open();
 
     // Timer para animaciones (16ms ~ 60fps)
     SetTimer(hwnd, 1, 16, NULL);
@@ -536,6 +653,7 @@ static Slider* run_single(Slider *s) {
     }
     
     KillTimer(hwnd, 1);
+    if (g_pw.hwnd) DestroyWindow(g_pw.hwnd);
 
     return g_slider;
 }
@@ -556,10 +674,6 @@ static int pick_file_dialog(char *out, size_t n) {
 
 int backend_select(const char *name) {
     return strcmp(name, "auto") == 0 ? 0 : -1;
-}
-
-void backend_enable_presenter(void) {
-    fprintf(stderr, "La ventana del presentador solo está disponible en Linux/BSD\n");
 }
 
 void backend_enable_remote(const char *sock_path, const char *root) {

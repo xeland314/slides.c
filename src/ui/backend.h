@@ -30,8 +30,7 @@ void backend_enable_remote(const char *sock_path, const char *root);
 int backend_select(const char *name);
 
 /**
- * @brief Abre la ventana del presentador (notas) al arrancar. Solo Linux/BSD: en
- *        Windows avisa y no hace nada.
+ * @brief Abre la ventana del presentador (notas) al arrancar.
  */
 void backend_enable_presenter(void);
 
