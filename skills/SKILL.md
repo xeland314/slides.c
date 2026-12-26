@@ -178,7 +178,7 @@ Se configuran por slide con un comentario HTML justo antes del contenido de esa 
 Tipos válidos: `fade`, `slide-left`, `slide-right`, `slide-up`, `slide-down`, `none`.
 
 ### Portada y cierre
-Diseños centrados para la primera y la última slide (posteriores a la versión 0.7.0):
+Diseños centrados para la primera y la última slide (desde la versión 0.8.0):
 ```markdown
 <!-- slide-type: cover -->
 # Título de la charla
@@ -254,7 +254,7 @@ Introducción breve del tema.
 
 No exportes a PNG para pegar encima fotos o logos con Pillow: solo existirían en ese PDF, no al
 presentar en vivo. Todo esto se hace en el propio `.md` (`float` y `logo` requieren C-Slides 0.7.0;
-`caption`, `background` y `slide-type`, una posterior: compruébalo con `slides --version`).
+`caption`, `background` y `slide-type`, la 0.8.0: compruébalo con `slides --version`).
 
 **Logo institucional en todas las slides**: `logo: img/logo.png` en el frontmatter.
 
