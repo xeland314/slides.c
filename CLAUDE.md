@@ -37,7 +37,7 @@ cd remote/mobile && flutter analyze && flutter test
 Un cambio en el protocolo se hace **en un solo commit que toque las tres capas**:
 
 1. **C** `src/ui/remote.c` / `remote.h`: comandos (`remote_parse`) y validación de rutas.
-   `src/ui/backend_unix.c` → `remote_status_json()` produce el JSON de estado.
+   `src/ui/remote_state.c` → `remote_status_json()` produce el JSON de estado.
 2. **Go** `remote/server/slides.go` → `Status` (refleja ese JSON);
    `api.go` → `AppStatus` (lo que ve el móvil, con rutas relativas a la raíz).
 3. **Dart** `remote/mobile/lib/models.dart` → `SlidesStatus.fromJson` (refleja `AppStatus`).
@@ -50,7 +50,7 @@ Tests que fijan el contrato: `ports/python/test_remote.py`, `remote/server/serve
 - El móvil solo abre `.md`/`.markdown` **dentro de la carpeta raíz** y sus subcarpetas.
   Se valida dos veces, con la ruta real (resolviendo `..` y enlaces simbólicos):
   `remote_parse()` en C y `ResolvePath()` en Go. No quites ninguna de las dos.
-- El socket se crea con permisos `0600`; los tokens se guardan solo como hash SHA-256.
+- El socket se crea con permisos `0600` (en Windows, una DACL solo para el usuario, puesta antes de escuchar); los tokens se guardan solo como hash SHA-256.
 - Cada PIN sirve para un emparejamiento; hay bloqueo tras `maxPairFails` intentos.
 - La app nunca envía rutas absolutas: siempre relativas a la raíz.
 
@@ -58,8 +58,9 @@ Tests que fijan el contrato: `ports/python/test_remote.py`, `remote/server/serve
 
 - Commits: Conventional Commits en español (`feat:`, `fix:`, `perf:`, `chore:`), en minúscula.
 - La versión vive en `src/version.h` (presentador) y en `remote/server/main.go` (puente).
-- El control remoto solo existe en POSIX: en Windows `remote.c` compila stubs. No metas
-  APIs POSIX fuera de los bloques `#ifndef _WIN32`.
+- `remote.c` separa el canal (POSIX y Windows, en sus bloques `#ifdef _WIN32`) de lo común: el
+  protocolo y la validación no dependen del sistema. Wine no tiene sockets Unix: en Windows se
+  prueba en la CI (`test_remote_win32.py`, `otro-usuario.ps1`).
 - Las llamadas a X11 o Wayland van solo en su `platform_*.c`; `backend_unix.c` no depende de ninguno
   (`make X11=0` y `make WAYLAND=0` deben compilar).
 - Funcionalidades de Linux/BSD que no existan en Win32 deben documentarse como tales.

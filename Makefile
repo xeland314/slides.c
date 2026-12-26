@@ -113,10 +113,16 @@ slides.1: slides.1.in
 	sed 's/@VERSION@/$(VERSION)/g' $< > $@
 
 # --- Control remoto: puente HTTP (Go + SQLite) para la app móvil ---
-remote: remote/server/slides-remote
+ifeq ($(OS),Windows_NT)
+    REMOTE_EXE = slides-remote.exe
+else
+    REMOTE_EXE = slides-remote
+endif
 
-remote/server/slides-remote: $(wildcard remote/server/*.go) remote/server/go.mod
-	cd remote/server && go build -o slides-remote .
+remote: remote/server/$(REMOTE_EXE)
+
+remote/server/$(REMOTE_EXE): $(wildcard remote/server/*.go) remote/server/go.mod
+	cd remote/server && go build -o $(REMOTE_EXE) .
 
 test-remote:
 	cd remote/server && go test ./...

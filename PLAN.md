@@ -6,18 +6,6 @@ Solo lo pendiente; lo ya hecho está en el historial de git y en el README.
 
 - **Ocultar número y barra de progreso** desde CLI o frontmatter; hoy solo con la tecla `N`.
 
-## Presentador en otra computadora (Windows y Linux)
-
-Ver las notas, la diapositiva actual, la siguiente y el cronómetro, y pasar diapositivas, desde
-otra computadora.
-
-Hecho: la página web de `slides-remote`, para cualquier sistema con navegador, y la ventana del
-presentador (`P`) en Windows. Falta:
-
-- **`--remote` en Windows**, para proyectar desde Windows y controlarlo desde fuera: otro canal en
-  lugar del socket Unix, con las mismas reglas de seguridad. Hecho: las rutas reales (enlaces,
-  uniones de carpetas) en `remote_parse()` y `ResolvePath()`, y los nombres en UTF-8.
-
 ## Conversor de PowerPoint a Markdown
 
 Hecho: `tools/pptx2slides.py`. Falta:

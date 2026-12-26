@@ -165,9 +165,9 @@ class TestRemoteWin32(unittest.TestCase):
         slides.kill()
         slides.wait()
         self.assertTrue(os.path.lexists(self.sock))
-        self.assertFalse(self.http("/api/status")[1]["running"])
+        self.assertEqual(self.http("/api/status")[0], 503)
         slides = self.start_slides()
-        wait_for(lambda: self.http("/api/status")[1]["running"], "slides de nuevo")
+        wait_for(lambda: self.http("/api/status")[0] == 200, "slides de nuevo")
 
         # Al cerrar la ventana no queda el socket
         find = ctypes.windll.user32.FindWindowW
