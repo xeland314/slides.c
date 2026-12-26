@@ -156,7 +156,7 @@ Fenced code blocks with language identifier (e.g. ```c) are syntax-highlighted.
 .RS
 ![alt text](image.png)
 .RE
-Local and remote images are supported. Animated GIF images play during
+Paths are relative to the Markdown file, then to the current directory. Animated GIF images play during
 presentations and are rendered as static frames in exports.
 .SS Lists
 Unordered lists use \-, \*, or \+. Ordered lists use numbers followed by a dot.

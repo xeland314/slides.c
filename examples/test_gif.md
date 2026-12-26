@@ -1,6 +1,6 @@
 # Test GIF
 
-!examples/tree-in-ball.gif
+!tree-in-ball.gif
 
 ## End
 
@@ -8,10 +8,10 @@
 
 # Test PPM
 
-!examples/modern_art.ppm
+!modern_art.ppm
 
 ---
 
 # Test JPG
 
-!examples/gato.jpg
+!gato.jpg

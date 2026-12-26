@@ -290,9 +290,10 @@ Detalles, seguridad y API en [`remote/README.md`](remote/README.md).
 
 La directiva `<!-- img: clave=valor, ... -->` controla ajuste, tamaño, opacidad, bordes
 redondeados, rotación y alineación de la imagen siguiente. Con `float=right` o `float=left` la
-imagen forma una columna y el texto va al lado. `logo: ruta.png` en el frontmatter pone un logo
+imagen forma una columna y el texto va al lado; con `caption=true` lleva pie y con
+`fit=background` va detrás del texto, hasta los bordes (`background:` en el frontmatter, para todas). `logo: ruta.png` en el frontmatter pone un logo
 fijo en todas las diapositivas. Para varias fotos en fila con pie, únelas con
-`skills/scripts/tira.py`. Las rutas son relativas a la carpeta desde la que se ejecuta `slides`.
+`skills/scripts/tira.py`. Las rutas son relativas a la carpeta del `.md`.
 
 Referencia, recetas y limitaciones en [`docs/images.md`](docs/images.md).
 

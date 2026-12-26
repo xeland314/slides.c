@@ -12,6 +12,7 @@ typedef enum {
     IMG_FIT_COVER,
     IMG_FIT_CONTAIN,
     IMG_FIT_FILL,
+    IMG_FIT_BACKGROUND,     // fondo de toda la diapositiva, detrás del texto
 } ImgFit;
 
 typedef enum {
@@ -44,6 +45,8 @@ typedef struct {
     int     radius;         // 0 = sin bordes redondeados
     ImgAlign align;
     ImgFloat floating;      // columna lateral: el texto siguiente va al lado
+    int         show_caption; // caption=true
+    const char *caption;      // texto alternativo como pie; NULL si no se pide
 } ImageConfig;
 
 // ── Configuración ─────────────────────────────────────────────────────────────
@@ -116,6 +119,7 @@ typedef struct {
     char     (*cols)[256];  // NULL except LINE_TABLE_ROW
     int      ncols;
     const ImageConfig *img_cfg;   // NULL except LINE_IMAGE (no es dueño)
+    char     alt[256];            // LINE_IMAGE: descripción de ![descripción](ruta)
 } ParsedLine;
 
 // Línea almacenada en una diapositiva: todo apunta a la arena del Slider
@@ -161,6 +165,8 @@ struct Slider {
     int auto_split;        // 1 = se aplicó auto-división (archivo sin separadores '---')
     char logo[512];        // imagen fija arriba a la derecha; "" = sin logo
     int logo_height;       // px; 0 = proporcional a font_scale
+    char background[512];  // imagen de fondo de todas las diapositivas; "" = sin fondo
+    double background_opacity;
 };
 
 // Lee una duración en ms ("500" o "500ms", de 0 a TRANSITION_MAX_MS).

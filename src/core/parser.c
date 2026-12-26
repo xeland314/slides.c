@@ -66,6 +66,7 @@ void parse_line(const char *raw, ParsedLine *out) {
     out->ncols = 0;
     out->cols = NULL;
     out->img_cfg = NULL;
+    out->alt[0] = '\0';
 
     // Línea vacía
     char *s = buf;
@@ -113,15 +114,20 @@ void parse_line(const char *raw, ParsedLine *out) {
     if (s[0] == '!') {
         out->type = LINE_IMAGE;
         strncpy(out->text, s + 1, MAX_LINE_LEN - 1);
-        // Quitar posible '[]()' de markdown si alguien usa ![alt](ruta)
-        // Soportamos tanto !ruta.png como ![alt](ruta.png)
-        if (s[1] == '[') {
-            char *paren = strchr(s, '(');
-            char *close = strchr(s, ')');
-            if (paren && close && close > paren) {
-                int len = (int)(close - paren - 1);
-                strncpy(out->text, paren + 1, len);
-                out->text[len] = '\0';
+        // Soportamos tanto !ruta.png como ![alt](ruta.png "título opcional")
+        char *mid = s[1] == '[' ? strstr(s, "](") : NULL;
+        if (mid) {
+            char *url = mid + 2, *end = url;
+            for (int depth = 0; *end; end++) {      // admite paréntesis en la ruta
+                if (*end == '(') depth++;
+                else if (*end == ')' && depth-- == 0) break;
+            }
+            if (*end) {
+                snprintf(out->alt, sizeof(out->alt), "%.*s", (int)(mid - s - 2), s + 2);
+                *end = '\0';
+                char *title = strstr(url, " \"");
+                if (title) *title = '\0';
+                strncpy(out->text, trim(url), MAX_LINE_LEN - 1);
             }
         }
         return;
@@ -206,6 +212,15 @@ static void img_config_reset(ImageConfig *cfg) {
     cfg->radius = 0;
     cfg->align = IMG_ALIGN_CENTER;
     cfg->floating = IMG_FLOAT_NONE;
+    cfg->show_caption = 0;
+    cfg->caption = NULL;
+}
+
+// "0.4" o "40%" → 0.4, limitado a 0–1
+static double parse_opacity(const char *val) {
+    double v = atof(val);
+    if (strchr(val, '%')) v /= 100.0;
+    return v < 0.0 ? 0.0 : v > 1.0 ? 1.0 : v;
 }
 
 static int parse_img_config(const char *raw, ImageConfig *cfg) {
@@ -250,6 +265,7 @@ static int parse_img_config(const char *raw, ImageConfig *cfg) {
             if (strcmp(val, "cover") == 0) cfg->fit = IMG_FIT_COVER;
             else if (strcmp(val, "contain") == 0) cfg->fit = IMG_FIT_CONTAIN;
             else if (strcmp(val, "fill") == 0) cfg->fit = IMG_FIT_FILL;
+            else if (strcmp(val, "background") == 0) cfg->fit = IMG_FIT_BACKGROUND;
             cfg->active = 1;
         } else if (strcmp(key, "width") == 0) {
             cfg->width = atoi(val);
@@ -260,13 +276,7 @@ static int parse_img_config(const char *raw, ImageConfig *cfg) {
             cfg->height_unit = strchr(val, '%') ? UNIT_PCT : UNIT_PX;
             cfg->active = 1;
         } else if (strcmp(key, "opacity") == 0) {
-            if (strchr(val, '%')) {
-                cfg->opacity = atof(val) / 100.0;
-            } else {
-                cfg->opacity = atof(val);
-            }
-            if (cfg->opacity < 0.0) cfg->opacity = 0.0;
-            if (cfg->opacity > 1.0) cfg->opacity = 1.0;
+            cfg->opacity = parse_opacity(val);
             cfg->active = 1;
         } else if (strcmp(key, "radius") == 0) {
             cfg->radius = atoi(val);
@@ -279,6 +289,9 @@ static int parse_img_config(const char *raw, ImageConfig *cfg) {
             if (strcmp(val, "left") == 0) cfg->align = IMG_ALIGN_LEFT;
             else if (strcmp(val, "right") == 0) cfg->align = IMG_ALIGN_RIGHT;
             else cfg->align = IMG_ALIGN_CENTER;
+            cfg->active = 1;
+        } else if (strcmp(key, "caption") == 0) {
+            cfg->show_caption = strcmp(val, "false") != 0 && strcmp(val, "no") != 0;
             cfg->active = 1;
         } else if (strcmp(key, "float") == 0) {
             if (strcmp(val, "left") == 0) cfg->floating = IMG_FLOAT_LEFT;
@@ -303,11 +316,35 @@ static char *yaml_unquote(char *v) {
     return v + 1;
 }
 
+static int file_exists(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0;
+}
+
+// Ruta de una imagen: relativa a la carpeta del .md y, si ahí no existe, a la
+// carpeta actual (como en versiones anteriores). Si no existe en ninguna queda
+// como se escribió, para que el aviso sea legible.
+static void resolve_asset(const Slider *s, const char *ref, char *out, size_t n) {
+    const char *base = s->filepath, *slash = strrchr(base, '/');
+#ifdef _WIN32
+    const char *back = strrchr(base, '\\');
+    if (back && (!slash || back > slash)) slash = back;
+    int absolute = ref[0] == '/' || ref[0] == '\\' || (ref[0] && ref[1] == ':');
+#else
+    int absolute = ref[0] == '/';
+#endif
+    snprintf(out, n, "%s", ref);
+    if (!ref[0] || absolute || !slash) return;
+    snprintf(out, n, "%.*s/%s", (int)(slash - base), base, ref);
+    if (!file_exists(out)) snprintf(out, n, "%s", ref);
+}
+
 // Claves de primer nivel del frontmatter: cierran el bloque colors:
 static int is_frontmatter_key(const char *key) {
     static const char *const keys[] = {
         "theme", "palette", "font", "font-family", "scale", "font-scale",
         "transition-ms", "autosplit", "colors", "logo", "logo-height",
+        "background", "background-opacity",
     };
     for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
         if (strcmp(key, keys[i]) == 0) return 1;
@@ -411,7 +448,13 @@ static int slide_store(Slider *s, Slide *sl, ParsedLine *ln, AutoSplit *as) {
     }
     SlideLine *out = &sl->lines[sl->nlines++];
     *out = (SlideLine){ .type = ln->type };
-    out->text = arena_str(s, ln->text);
+    if (ln->type == LINE_IMAGE) {
+        char path[MAX_LINE_LEN + sizeof(s->filepath)];
+        resolve_asset(s, ln->text, path, sizeof(path));
+        out->text = arena_str(s, path);
+    } else {
+        out->text = arena_str(s, ln->text);
+    }
     out->marker = arena_str(s, ln->marker);
     if (ln->cols && ln->ncols > 0) {
         out->cols = arena_alloc(s, ln->ncols * sizeof(char *), sizeof(char *));
@@ -422,7 +465,10 @@ static int slide_store(Slider *s, Slide *sl, ParsedLine *ln, AutoSplit *as) {
     }
     if (ln->img_cfg) {
         ImageConfig *cfg = arena_alloc(s, sizeof(*cfg), _Alignof(ImageConfig));
-        if (cfg) *cfg = *ln->img_cfg;
+        if (cfg) {
+            *cfg = *ln->img_cfg;
+            if (cfg->show_caption && ln->alt[0]) cfg->caption = arena_str(s, ln->alt);
+        }
         out->img_cfg = cfg;
     }
     parsedline_free(ln);
@@ -555,6 +601,7 @@ Slider* slider_load(const char *path) {
     theme_assign(s, theme_default());
     strncpy(s->font_family, "Inter", sizeof(s->font_family) - 1);
     s->font_scale = 1.0;
+    s->background_opacity = 1.0;
     s->transition_ms = TRANSITION_DEFAULT_MS;
     strncpy(s->filepath, path, sizeof(s->filepath) - 1);
     s->last_mtime = mtime;
@@ -605,7 +652,11 @@ Slider* slider_load(const char *path) {
                     } else if (strcmp(key, "colors") == 0 && val[0] == '\0') {
                         in_colors = 1;
                     } else if (strcmp(key, "logo") == 0) {
-                        snprintf(s->logo, sizeof(s->logo), "%s", yaml_unquote(val));
+                        resolve_asset(s, yaml_unquote(val), s->logo, sizeof(s->logo));
+                    } else if (strcmp(key, "background") == 0) {
+                        resolve_asset(s, yaml_unquote(val), s->background, sizeof(s->background));
+                    } else if (strcmp(key, "background-opacity") == 0) {
+                        s->background_opacity = parse_opacity(val);
                     } else if (strcmp(key, "logo-height") == 0) {
                         int h = atoi(val);
                         if (h > 0) s->logo_height = h;

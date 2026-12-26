@@ -102,10 +102,10 @@ static double cfg_len(int v, ImgUnit unit, double total) {
 }
 
 /* Dibuja la imagen con su configuración en la zona (x, w) con alto libre
- * avail_h. Devuelve en out_w/out_h el tamaño que ocupa. */
+ * avail_h. Devuelve en out_x/out_w/out_h la posición y el tamaño que ocupa. */
 static void draw_image(cairo_t *cr, cairo_surface_t *sfc, const ImageConfig *cfg,
                        double x, double y, double w, double avail_h,
-                       double *out_w, double *out_h) {
+                       double *out_x, double *out_w, double *out_h) {
     static const ImageConfig def = { .opacity = 1.0, .width = -1, .height = -1 };
     if (!cfg || !cfg->active) cfg = &def;
     double iw = cairo_image_surface_get_width(sfc);
@@ -135,12 +135,13 @@ static void draw_image(cairo_t *cr, cairo_surface_t *sfc, const ImageConfig *cfg
         if (ih * scale > avail_h) scale = avail_h / ih;
         dw = iw * scale; dh = ih * scale;
     }
-    *out_w = dw; *out_h = dh;
+    *out_x = x; *out_w = dw; *out_h = dh;
     if (dw <= 0 || dh <= 0) return;   // no queda sitio
 
     if (cfg->floating == IMG_FLOAT_RIGHT) x += w - dw;
     else if (cfg->floating == IMG_FLOAT_NONE && cfg->align == IMG_ALIGN_RIGHT) x += w - dw;
     else if (cfg->floating == IMG_FLOAT_NONE && cfg->align == IMG_ALIGN_CENTER) x += (w - dw) / 2.0;
+    *out_x = x;
 
     cairo_save(cr);
     cairo_translate(cr, x + dw / 2.0, y + dh / 2.0);
@@ -167,9 +168,38 @@ static void draw_image(cairo_t *cr, cairo_surface_t *sfc, const ImageConfig *cfg
     }
     cairo_scale(cr, sx, sy);
     cairo_set_source_surface(cr, sfc, 0, 0);
+    if (cfg->fit == IMG_FIT_COVER)   // ya hay clip: sin borde difuminado al ampliar
+        cairo_pattern_set_extend(cairo_get_source(cr), CAIRO_EXTEND_PAD);
     if (cfg->opacity < 1.0) cairo_paint_with_alpha(cr, cfg->opacity);
     else cairo_paint(cr);
     cairo_restore(cr);
+}
+
+static int is_background(const SlideLine *sl) {
+    return sl->type == LINE_IMAGE && sl->img_cfg && sl->img_cfg->fit == IMG_FIT_BACKGROUND;
+}
+
+/* Fondo: la imagen con fit=background de la diapositiva o, si no tiene, la del
+ * frontmatter. Cubre toda la superficie, detrás del contenido. */
+static void draw_background(cairo_t *cr, Slider *s, Slide *slide, int win_w, int win_h, double time_ms) {
+    const char *path = s->background;
+    double opacity = s->background_opacity;
+    for (int i = 0; i < slide->nlines; i++) {
+        if (!is_background(&slide->lines[i])) continue;
+        path = slide->lines[i].text;
+        opacity = slide->lines[i].img_cfg->opacity;
+        break;
+    }
+    if (!path[0]) return;
+    ImgCache *img = get_image_cache(path, s);
+    if (!img) {
+        if (path == s->background) s->background[0] = '\0';   // avisar una sola vez
+        return;
+    }
+    if (image_is_animated(img)) slide->has_anim = true;
+    const ImageConfig cfg = { .active = 1, .fit = IMG_FIT_COVER, .opacity = opacity, .width = -1, .height = -1 };
+    double x, w, h;
+    draw_image(cr, image_frame(img, time_ms), &cfg, 0, 0, win_w, win_h, &x, &w, &h);
 }
 
 /* Logo del frontmatter, arriba a la derecha en todas las diapositivas */
@@ -235,6 +265,8 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
     PangoLayout *lay_h4       = lcached[8];
     PangoLayout *lay_h5       = lcached[9];
     PangoLayout *lay_h6       = lcached[10];
+
+    draw_background(cr, s, slide, win_w, win_h, time_ms);
 
     double y = MARGIN_Y;
     double cur_w = content_w;   // ancho al que están ajustados los layouts
@@ -391,6 +423,11 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
             i++; break;
         }
         case LINE_IMAGE: {
+            if (is_background(sl)) {   // ya dibujada; tampoco cuentan las vacías que la siguen
+                i++;
+                while (i < slide->nlines && slide->lines[i].type == LINE_EMPTY) i++;
+                break;
+            }
             ImgCache *imgc = get_image_cache(sl->text, s);
             if (imgc) {
                 if (image_is_animated(imgc)) slide->has_anim = true;
@@ -398,10 +435,24 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
                 cairo_surface_t *img_sfc = image_frame(imgc, time_ms);
 
                 double avail_h = win_h - y - MARGIN_Y - 40.0 * s->font_scale;
-                if (avail_h < 0) avail_h = 0;
                 const ImageConfig *cfg = sl->img_cfg;
-                double dw, dh;
-                draw_image(cr, img_sfc, cfg, x0, y, cw, avail_h, &dw, &dh);
+                const char *caption = cfg ? cfg->caption : NULL;
+                if (caption) avail_h -= 32.0 * s->font_scale;   // sitio para una línea de pie
+                if (avail_h < 0) avail_h = 0;
+                double dx, dw, dh;
+                draw_image(cr, img_sfc, cfg, x0, y, cw, avail_h, &dx, &dw, &dh);
+                if (caption && dw > 0 && dh > 0) {
+                    // Centrado bajo la imagen, con el ancho que permita la zona
+                    double cx = dx + dw / 2.0, half = cx - x0;
+                    if (x0 + cw - cx < half) half = x0 + cw - cx;
+                    pango_layout_set_width(lay_h5, (int)(2.0 * half * PANGO_SCALE));
+                    pango_layout_set_alignment(lay_h5, PANGO_ALIGN_CENTER);
+                    SET_COLOR(cr, s->theme->sub);
+                    dh += 6.0 * s->font_scale;
+                    dh += render_pango(cr, lay_h5, caption, cx - half, y + dh);
+                    pango_layout_set_alignment(lay_h5, PANGO_ALIGN_LEFT);
+                    pango_layout_set_width(lay_h5, (int)(cw * PANGO_SCALE));
+                }
                 if (cfg && cfg->floating != IMG_FLOAT_NONE) {
                     // No avanza: lo siguiente se coloca al lado
                     if (dw > 0 && dh > 0) {

@@ -31,6 +31,7 @@ class ImgFit:
     COVER = 1
     CONTAIN = 2
     FILL = 3
+    BACKGROUND = 4
 
 class ImgAlign:
     CENTER = 0
@@ -68,6 +69,8 @@ class ImageConfig(ctypes.Structure):
         ("radius", ctypes.c_int),
         ("align", ctypes.c_int),
         ("floating", ctypes.c_int),
+        ("show_caption", ctypes.c_int),
+        ("caption", ctypes.c_char_p),
     ]
 
 class SlideLine(ctypes.Structure):
@@ -78,6 +81,7 @@ class SlideLine(ctypes.Structure):
         ("cols", ctypes.POINTER(ctypes.c_char * 256)),
         ("ncols", ctypes.c_int),
         ("img_cfg", ctypes.POINTER(ImageConfig)),
+        ("alt", ctypes.c_char * 256),
     ]
 
 class Theme(ctypes.Structure):

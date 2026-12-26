@@ -99,24 +99,26 @@ una sola línea **antes** de la imagen, con claves separadas por comas:
 
 | Clave | Valores |
 | :--- | :--- |
-| `fit` | `contain` (por defecto, se ve entera), `cover` (llena y recorta), `fill` (deforma) |
+| `fit` | `contain` (por defecto, se ve entera), `cover` (llena y recorta), `fill` (deforma), `background` (detrás del texto, hasta los bordes) |
 | `width` | px o % del ancho útil; el alto sale de la proporción |
 | `height` | px o % del alto que queda libre; el ancho sale de la proporción |
 | `align` | `center` (por defecto), `left`, `right`; ocupa su propia franja |
 | `float` | `right`, `left`: columna lateral, el texto siguiente va al lado |
 | `radius` / `rotate` / `opacity` | px / grados / `0.0`–`1.0` |
+| `caption` | `true`: pie centrado con el texto de `![...]` |
 
 Reglas que evitan errores:
-- **Rutas relativas a la carpeta desde la que se ejecuta `slides`**, no a la del `.md`. Da siempre
-  el comando con `cd` a la carpeta de la presentación.
+- **Rutas relativas a la carpeta del `.md`**. Hasta la versión 0.7.0 lo eran a la carpeta desde la
+  que se ejecuta `slides`: dar el comando con `cd` a la de la presentación vale para todas.
 - Usa `width` **o** `height`; los dos juntos fuerzan el tamaño exacto y pueden deformar la imagen.
 - Con `float`, la imagen se escribe **antes** del texto que la acompaña. Sin tamaño ocupa hasta el
   45 % del ancho; con `width` o `height`, hasta el 70 %.
 - `width`/`height` pueden sacar la imagen de la pantalla. Sin directiva se ajusta sola al hueco:
   es la mejor opción si la imagen es lo último de la slide.
 - Si va texto debajo, limita la imagen (`height=60%`); si no, ocupa todo el alto.
-- `cover` y `fill` solo admiten `opacity` (con `float`, también tamaño y `radius`), respetan los márgenes y no van detrás del texto.
-- PNG, JPG, GIF, BMP. Ni SVG ni WebP: convertir a PNG. Sin paréntesis en ruta ni descripción.
+- `cover` y `fill` solo admiten `opacity` y `caption` (con `float`, también tamaño y `radius`) y respetan los márgenes.
+- `fit=background` solo admite `opacity`; con fotos usa `0.2`–`0.4` para que el texto se lea.
+- PNG, JPG, GIF, BMP. Ni SVG ni WebP: convertir a PNG.
 - No existen `x`, `y`, `fit=none` ni propiedades indentadas bajo la imagen (saldrían como texto).
 
 Para presentaciones con fotos, sigue la sección **Presentaciones con fotos**, más abajo.
@@ -162,7 +164,7 @@ scale: 1.2
 Claves disponibles: `theme`/`palette`, `font`/`font-family`, `scale`/`font-scale`, `transition-ms` (duración de las transiciones), `colors:`
 (bloque con colores individuales) y `autosplit: auto|false` (ver auto-división arriba).
 `logo: img/logo.png` pone un logo fijo arriba a la derecha en todas las slides (`logo-height: 90`,
-en px, opcional).
+en px, opcional). `background: img/fondo.png` y `background-opacity: 0.2` ponen un fondo en todas.
 Los flags de la CLI (`-p`, `-f`, `-s`, etc.) sobrescriben lo definido en el frontmatter.
 ⚠️ El primer bloque `---...---` del archivo se interpreta como frontmatter, no como
 separador de slide; la primera diapositiva real empieza justo después de cerrarlo.
@@ -251,8 +253,10 @@ de C-Slides que los incluya; con una anterior, las fotos salen apiladas y sin lo
 **Fotos en fila bajo el texto**, si las viñetas son largas o hay 3 fotos: la imagen al final de la
 slide y **sin directiva**; se ajusta sola al hueco.
 
-**Pie de foto, borde y varias fotos juntas.** Únelas antes con `scripts/tira.py` (incluido en esta
-skill; requiere Pillow). Vale también para una sola foto. Corrige la orientación EXIF del móvil:
+**Una foto con pie**: `caption=true` y el pie como descripción, `![Placa ya limpia](img/placa.jpg)`.
+
+**Foto con borde o varias juntas, cada una con su pie.** Únelas antes con `scripts/tira.py`
+(incluido en esta skill; requiere Pillow):
 ```bash
 python3 <carpeta-de-la-skill>/scripts/tira.py -o img/reparacion.png \
     --borde '#0048b6' --texto '#4a5a78' \
@@ -260,7 +264,7 @@ python3 <carpeta-de-la-skill>/scripts/tira.py -o img/reparacion.png \
 ```
 - `--borde`: el color `accent` del tema. `--texto`: un gris legible sobre el fondo del tema.
 - En columna, 1 o 2 fotos; bajo el texto, hasta 3.
-- Sin pie ni borde no hace falta el script: usa la foto con `float=right, radius=24`.
+- Con una sola foto sin borde no hace falta el script: usa la foto con `float=right, radius=24, caption=true`.
 
 **Espacio.** Una foto bajo el texto recibe solo el alto que este deja: con `scale: 1.7` a 1080p,
 subtítulo y 4 viñetas dejan unos 350 px. Con más de 2 o 3 viñetas, usa `float=right`.
@@ -276,7 +280,7 @@ toma de él qué fotos y pies lleva cada slide y crea una tira por slide. Las qu
 con `float=right` tras el subtítulo; las que iban abajo, al final de la slide. El logo pasa al
 frontmatter y el script deja de hacer falta: el PDF sale con `slides -e pdf -er 1920x1080`.
 
-**No es posible**: posición libre (`x`, `y`), imagen de fondo o superpuesta al texto, ni imágenes
+**No es posible**: posición libre (`x`, `y`), imagen encima del texto, ni imágenes
 dentro de tablas.
 
 ---

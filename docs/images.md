@@ -1,7 +1,7 @@
 # Imágenes
 
 Cómo insertar imágenes, controlar su tamaño y componer diapositivas con fotos.
-Ejemplos ejecutables (desde la raíz del repositorio):
+Ejemplos ejecutables:
 
 ```bash
 ./slides examples/images_layout.md   # composiciones: logo, columnas, fotos en fila, pie
@@ -15,17 +15,16 @@ Ejemplos ejecutables (desde la raíz del repositorio):
 !img/foto.jpg
 ```
 
-Las dos formas son equivalentes. La imagen ocupa **su propia línea**; la descripción no se muestra.
+Las dos formas son equivalentes. La imagen ocupa **su propia línea**; la descripción solo se
+muestra si pides un pie con `caption=true`.
 
-- **Rutas**: absolutas o relativas a la **carpeta desde la que se ejecuta `slides`**, no a la
-  del `.md`. Lo más seguro es entrar en la carpeta de la presentación:
-  `cd charla && slides charla.md`.
+- **Rutas**: absolutas o relativas a la **carpeta del `.md`**. Si ahí no existe, se busca en la
+  carpeta desde la que se ejecuta `slides` (lo único que se hacía hasta la versión 0.7.0).
 - **Formatos**: PNG (con transparencia), JPG, GIF (animado), BMP, PPM, TGA y PSD.
   No hay SVG ni WebP: conviértelos a PNG (`rsvg-convert`, `magick`).
-- **Nombres**: sin paréntesis, ni en la ruta ni en la descripción. No se admite el título
-  opcional de Markdown (`![a](b.png "título")`).
-- **Fotos del móvil**: no se aplica la orientación EXIF. Si sale girada:
-  `magick foto.jpg -auto-orient foto_ok.jpg`.
+- **Nombres**: pueden llevar espacios y paréntesis emparejados (`foto (1).jpg`). El título
+  opcional de Markdown (`![a](b.png "título")`) se acepta y se ignora.
+- **Fotos del móvil**: se aplica la orientación EXIF de los JPG, así que no salen giradas.
 - Si no se puede cargar, aparece un aviso `⚠ No se encontró: …` en la diapositiva.
 
 ## Cómo se colocan
@@ -50,7 +49,7 @@ si lo siguiente no es una imagen, se descarta sin avisar.
 
 | Clave | Valores | Por defecto | Descripción |
 |-------|---------|-------------|-------------|
-| `fit` | `contain`, `cover`, `fill` | `contain` | Modo de ajuste (ver abajo). |
+| `fit` | `contain`, `cover`, `fill`, `background` | `contain` | Modo de ajuste (ver abajo). |
 | `width` | px o `%` del ancho útil | — | El alto se calcula con la proporción original. |
 | `height` | px o `%` del **alto restante** | — | El ancho se calcula con la proporción original. |
 | `align` | `left`, `center`, `right` | `center` | Alineación horizontal, en su propia franja. |
@@ -58,12 +57,15 @@ si lo siguiente no es una imagen, se descarta sin avisar.
 | `radius` | px | `0` | Esquinas redondeadas. |
 | `rotate` | grados (admite negativos) | `0` | Rotación sobre el centro. |
 | `opacity` | `0.0`–`1.0` o `0%`–`100%` | `1.0` | Transparencia. |
+| `caption` | `true`, `false` | `false` | Pie centrado con la descripción de `![...]`. |
 
 - **`fit=contain`**: la imagen se ve completa. Se combina con todas las demás propiedades.
 - **`fit=cover`**: llena el ancho útil y el alto restante, recortando lo que sobra. Respeta los
-  márgenes: no es un fondo a sangre ni se dibuja detrás del texto.
+  márgenes; para llegar a los bordes usa `background`.
 - **`fit=fill`**: igual, pero deforma la imagen en lugar de recortarla.
-- Con `cover` y `fill` solo se tiene en cuenta `opacity`; el resto de claves se ignora. La
+- **`fit=background`**: cubre la diapositiva entera, hasta los bordes y detrás del texto, sin
+  ocupar sitio (ver abajo). Solo admite `opacity`.
+- Con `cover` y `fill` solo se tienen en cuenta `opacity` y `caption`; el resto de claves se ignora. La
   excepción es `float`, que admite además `width`, `height` y `radius`.
 - `width` y `height` juntos fuerzan ese tamaño exacto, aunque deforme la imagen.
 - `width` y `height` son literales: pueden **ampliar** la imagen y sacarla de la pantalla. En
@@ -89,6 +91,31 @@ si lo siguiente no es una imagen, se descarta sin avisar.
   puede llegar al 70 % del ancho.
 - Dos `float=right` seguidas quedan una al lado de otra, la primera más a la derecha.
 - `align` no tiene efecto con `float`.
+
+## Imagen de fondo
+
+En una diapositiva:
+
+```markdown
+<!-- img: fit=background, opacity=0.35 -->
+![fondo](img/taller.jpg)
+
+# Título sobre la foto
+```
+
+En todas, desde el frontmatter:
+
+```yaml
+---
+background: img/fondo.png
+background-opacity: 0.2
+---
+```
+
+La imagen se recorta para cubrir la pantalla sin deformarse. La opacidad la mezcla con el color
+de fondo del tema: con fotos, entre `0.2` y `0.4` el texto se sigue leyendo. El fondo propio de
+una diapositiva sustituye al global. Una diapositiva solo con la imagen y `fit=background` es una
+foto a pantalla completa.
 
 ## Logo fijo: `logo` en el frontmatter
 
@@ -153,13 +180,12 @@ Ocupa su propia franja y baja el título unos 100 px.
 ### Foto con pie
 
 ```markdown
-<!-- img: height=60%, radius=24 -->
-![placa](img/placa.jpg)
-
-*Placa principal, ya limpia*
+<!-- img: height=60%, radius=24, caption=true -->
+![Placa principal, ya limpia](img/placa.jpg)
 ```
 
-El pie queda a la izquierda. Para centrarlo bajo la foto, usa `tira.py` con una sola imagen.
+El pie sale centrado bajo la foto, también con `float`. Para poner borde, o varias fotos en fila
+con un pie cada una, usa `tira.py`.
 
 ### Que la foto no quede diminuta
 
@@ -169,5 +195,6 @@ importante, ponla en una columna con `float=right`, deja menos texto o dale una 
 
 ## Qué no se puede hacer
 
-- **Posición libre** (`x`, `y`) o imágenes **superpuestas** al texto, ni detrás como fondo.
+- **Posición libre** (`x`, `y`) o imágenes **superpuestas** al texto (detrás
+  sí: `fit=background`).
 - **Imágenes en tablas o en medio de un párrafo.**

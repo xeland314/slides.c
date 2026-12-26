@@ -7,6 +7,7 @@
 
 ## Imagen de fondo
 - Imagen de fondo por slide o global (`--bg-image fondo.png`)
+- ✅ Implementado: `fit=background` por slide y `background:` en frontmatter; falta el flag de CLI
 
 ## Duración de transición configurable
 - `--transition-ms 500` desde CLI
@@ -43,4 +44,4 @@ Algunas ideas basadas en el README y el estado actual del proyecto:
 - Vista de notas del presentador en ventana separada — Ya soportan notas con <!-- notes: -->, pero solo se imprimen en consola. Una segunda ventana (o segundo monitor) con las notas sería un gran paso.
 - Temas personalizados por el usuario — Un archivo de tema CSS-like o JSON que el usuario pueda cargar sin recompilar.
 - Soporte para Wayland — Hoy solo X11 y Win32.
-- Lenzuelaje <!-- fit: --> o similar — Para imágenes que ocupen toda la slide sin márgenes.
+- Lenzuelaje <!-- fit: --> o similar — Para imágenes que ocupen toda la slide sin márgenes. ✅ Implementado: `fit=background`.

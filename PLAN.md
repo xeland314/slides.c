@@ -8,8 +8,6 @@ Solo lo pendiente; lo ya hecho está en el historial de git y en el README.
 
 ## Funcionalidades
 
-- **Imagen de fondo** por slide o global.
-- **Imágenes a sangre**: `fit=cover` respeta los márgenes; falta poder ocupar toda la slide.
 - **Notas del presentador en una segunda ventana**; hoy solo se imprimen en consola.
 - **Más lenguajes en el resaltado**: Rust, Java (hay C, Python, Go, JS, TS, TSX, HTML, CSS y shell).
 - **Separador horizontal dentro de una slide** (`***`, `___`); `---` ya divide slides.
