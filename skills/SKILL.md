@@ -198,7 +198,8 @@ Los campos son opcionales; `icono` es un emoji o la ruta de una imagen. En estas
 `#`, `##`, esos campos y una imagen `fit=background`: listas y párrafos no se muestran.
 
 ### Notas del presentador
-No se muestran en pantalla; se imprimen en consola al navegar a esa slide.
+No se muestran en la diapositiva: salen en la ventana del presentador (tecla `P` o `--presenter`,
+solo Linux/BSD), en la app móvil y en la consola.
 ```markdown
 <!-- notes: Recordar mencionar el benchmark antes de pasar a la demo -->
 ```

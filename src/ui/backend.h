@@ -22,4 +22,10 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *));
  */
 void backend_enable_remote(const char *sock_path, const char *root);
 
+/**
+ * @brief Abre la ventana del presentador (notas) al arrancar. Solo X11: en
+ *        Windows avisa y no hace nada.
+ */
+void backend_enable_presenter(void);
+
 #endif // BACKEND_H

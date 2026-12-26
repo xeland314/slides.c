@@ -8,14 +8,13 @@ Solo lo pendiente; lo ya hecho está en el historial de git y en el README.
 
 ## Funcionalidades
 
-- **Notas del presentador en una segunda ventana**; hoy solo se imprimen en consola.
 - **Más lenguajes en el resaltado**: Rust, Java (hay C, Python, Go, JS, TS, TSX, HTML, CSS y shell).
 - **Separador horizontal dentro de una slide** (`***`, `___`); `---` ya divide slides.
 
 ## Plataformas
 
 - **Backend nativo para Wayland**, sin dependencia de X11.
-- **Windows**: pestañas, selector propio y vista de carpeta (`Ctrl+A`), que solo existen en X11.
+- **Windows**: pestañas, selector propio, vista de carpeta (`Ctrl+A`) y ventana del presentador (`P`), que solo existen en X11.
 
 ## Calidad
 

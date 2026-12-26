@@ -114,7 +114,10 @@ Al cargar un archivo dividido se muestra en la terminal: `[slides] Auto-divisió
 ### Notas del presentador
 - `<!-- notes: texto -->` en una línea
 - `<!-- notes:` ... `-->` multilinea
-- Se imprimen automáticamente al navegar
+- Se imprimen en la terminal al navegar
+- `P` (o `--presenter`) abre la **ventana del presentador**, solo en X11: notas, diapositiva actual
+  y siguiente, cronómetro y hora. Llévala a la pantalla del portátil y deja la principal en el
+  proyector. `R` reinicia el cronómetro; se puede pasar de diapositiva desde ella.
 
 ### Portada y cierre
 
@@ -212,6 +215,7 @@ man slides
 | `--kiosk <sec>` | Avance automático cada N segundos (bucle infinito) |
 | `--auto-advance <sec>` | Igual que --kiosk |
 | `--transition-ms <ms>` | Duración de las transiciones, 0-10000 (por defecto 300; 0 = corte instantáneo) |
+| `--presenter` | Abre la ventana del presentador al arrancar (solo X11) |
 | `--remote` | Control remoto desde el móvil (ver [`remote/README.md`](remote/README.md)) |
 | `--remote-root <dir>` | Carpeta que el móvil puede abrir (por defecto, la del primer archivo) |
 | `--remote-socket <ruta>` | Ruta del socket de control |
@@ -240,6 +244,8 @@ de colores y su uso en frontmatter está en [`docs/colors.md`](docs/colors.md).
 | `N` | Mostrar/ocultar número de slide y barra de progreso |
 | `T` | Menú de temas: cambia el tema en vivo |
 | `→` `←` `↑` `↓` `Enter` | Navegar y aplicar en el menú de temas (`Esc`/`T` cierra) |
+| `P` | Ventana del presentador: notas, siguiente y cronómetro (solo X11) |
+| `R` | Reiniciar el cronómetro del presentador |
 | `Q` | Salir |
 
 Ratón: clic izquierdo/rueda-arriba = anterior, clic derecho/rueda-abajo = siguiente. Clic izquierdo sobre
@@ -371,6 +377,7 @@ src/
     filegrid.c        Vista de carpeta con miniaturas (Ctrl+A, X11)
     tabs.c            Pestañas de presentaciones
     thememenu.c       Menú de temas en vivo (tecla T, X11 y Win32)
+    presenter.c       Vista del presentador (tecla P, X11)
     remote.c          Socket de control remoto (--remote, POSIX)
     help.c            Ayuda (--help / --version)
     help.h

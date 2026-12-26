@@ -3,6 +3,7 @@
 #include "backend.h"
 #include "filegrid.h"
 #include "filepicker.h"
+#include "presenter.h"
 #include "remote.h"
 #include "tabs.h"
 #include <X11/Xatom.h>
@@ -303,6 +304,59 @@ static void remote_status_json(TabSet *ts, Mode mode, const Remote *r,
     snprintf(out, n, "{\"ok\":false,\"error\":\"respuesta demasiado grande\"}");
 }
 
+// ── Ventana del presentador (P o --presenter) ───────────────────────────────
+
+#define PRESENTER_WIN_W 1100
+#define PRESENTER_WIN_H 650
+
+static int presenter_wanted = 0;
+void backend_enable_presenter(void) { presenter_wanted = 1; }
+
+typedef struct {
+  Window win; // None = cerrada
+  cairo_surface_t *sfc;
+  int w, h, dirty;
+  double start;  // origen del cronómetro
+  long last_sec; // último segundo dibujado
+  PresenterView view;
+} PresenterWin;
+
+static void presenter_open(PresenterWin *p, Display *disp, int scr, Atom *wm_delete) {
+  p->w = PRESENTER_WIN_W;
+  p->h = PRESENTER_WIN_H;
+  p->win = XCreateSimpleWindow(disp, RootWindow(disp, scr), 40, 40, p->w, p->h, 0, 0, 0);
+  XSelectInput(disp, p->win, KeyPressMask | StructureNotifyMask | ExposureMask);
+  XSetWMProtocols(disp, p->win, wm_delete, 1);
+  set_title(disp, p->win, "Presentador");
+  XMapWindow(disp, p->win);
+  p->sfc = cairo_xlib_surface_create(disp, p->win, DefaultVisual(disp, scr), p->w, p->h);
+  p->start = get_time_ms();
+  p->dirty = 1;
+}
+
+static void presenter_close(PresenterWin *p, Display *disp) {
+  if (p->win == None)
+    return;
+  presenter_free(&p->view);
+  cairo_surface_destroy(p->sfc);
+  XDestroyWindow(disp, p->win);
+  p->win = None;
+}
+
+static void presenter_draw(PresenterWin *p, Display *disp, Tab *t, int view_w, int view_h) {
+  char clock[16];
+  time_t now = time(NULL);
+  strftime(clock, sizeof(clock), "%H:%M", localtime(&now));
+  double elapsed = get_time_ms() - p->start;
+  cairo_t *cr = cairo_create(p->sfc);
+  presenter_render(&p->view, cr, p->w, p->h, t ? t->s : NULL, t ? t->current : 0,
+                   view_w, view_h, elapsed, clock);
+  cairo_destroy(cr);
+  XFlush(disp);
+  p->last_sec = (long)(elapsed / 1000.0);
+  p->dirty = 0;
+}
+
 int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
   TabSet ts;
   tabs_init(&ts);
@@ -390,12 +444,38 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
     sigaction(SIGTERM, &sa, NULL);
   }
 
+  PresenterWin pw = {0};
+  if (presenter_wanted)
+    presenter_open(&pw, disp, scr, &wm_delete);
+
   while (running) {
     while (XPending(disp)) {
       XEvent ev;
       XNextEvent(disp, &ev);
       if (XFilterEvent(&ev, None))
         continue;
+
+      // La ventana del presentador solo comparte el teclado con la principal
+      if (pw.win != None && ev.xany.window == pw.win) {
+        if (ev.type == Expose) {
+          pw.dirty = 1;
+        } else if (ev.type == ConfigureNotify) {
+          pw.w = ev.xconfigure.width;
+          pw.h = ev.xconfigure.height;
+          cairo_xlib_surface_set_size(pw.sfc, pw.w, pw.h);
+          pw.dirty = 1;
+        } else if (ev.type == ClientMessage &&
+                   (Atom)ev.xclient.data.l[0] == wm_delete) {
+          presenter_close(&pw, disp);
+        } else if (ev.type == KeyPress &&
+                   XLookupKeysym(&ev.xkey, 0) == XK_Escape) {
+          presenter_close(&pw, disp);
+        }
+        if (pw.win == None || ev.type != KeyPress || mode != MODE_PRESENTER)
+          continue;
+      } else if (ev.xany.window != win) {
+        continue; // eventos rezagados de una ventana ya cerrada
+      }
 
       Tab *t = tabs_active(&ts);
       Slider *s = t ? t->s : NULL;
@@ -669,6 +749,14 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
           t->current = n_slides - 1;
           dirty = 1;
           t->slide_start_time = get_time_ms();
+        } else if (ks == XK_p || ks == XK_P) {
+          if (pw.win == None)
+            presenter_open(&pw, disp, scr, &wm_delete);
+          else
+            presenter_close(&pw, disp);
+        } else if ((ks == XK_r || ks == XK_R) && pw.win != None) {
+          pw.start = get_time_ms();
+          pw.dirty = 1;
         } else if (ks == XK_n || ks == XK_N) {
           s->hide_num = !s->hide_num;
           dirty = 1;
@@ -1042,6 +1130,19 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
       cairo_paint(cr_flip);
       XFlush(disp);
       dirty = 0;
+      pw.dirty = 1;
+    }
+
+    // Presentador: con cada cambio y una vez por segundo (cronómetro). Las
+    // miniaturas se guardan, así que repetirlo es barato.
+    if (pw.win != None) {
+      double run = get_time_ms() - pw.start;
+      if ((pw.dirty && !animating) || (long)(run / 1000.0) != pw.last_sec)
+        presenter_draw(&pw, disp, mode == MODE_PRESENTER ? t : NULL, win_w,
+                       win_h - (!fullscreen && ts.n >= 2 ? TAB_BAR_H : 0));
+      double left = 1000.0 - (double)((long)run % 1000);
+      if (left < wait_ms)
+        wait_ms = left;
     }
 
     // Cursor de mano sobre los enlaces
@@ -1064,6 +1165,7 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
     }
   }
 
+  presenter_close(&pw, disp);
   remote_close(&remote);
   if (fp_ready)
     fp_free(&fp);

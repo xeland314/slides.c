@@ -41,7 +41,7 @@ Algunas ideas basadas en el README y el estado actual del proyecto:
 - Barra de progreso / número de slide en pantalla — No hay indicador visual de progreso durante la presentación.
 - Duración de transición configurable — Hoy está fija en 300ms. Podría ir en frontmatter o como flag CLI.
 - Auto-advance mode (--kiosk) — Avance automático cada N segundos, útil para vitrinas o displays públicos.
-- Vista de notas del presentador en ventana separada — Ya soportan notas con <!-- notes: -->, pero solo se imprimen en consola. Una segunda ventana (o segundo monitor) con las notas sería un gran paso.
+- Vista de notas del presentador en ventana separada — Ya soportan notas con <!-- notes: -->, pero solo se imprimen en consola. Una segunda ventana (o segundo monitor) con las notas sería un gran paso. ✅ Implementado en X11 (tecla P).
 - Temas personalizados por el usuario — Un archivo de tema CSS-like o JSON que el usuario pueda cargar sin recompilar.
 - Soporte para Wayland — Hoy solo X11 y Win32.
 - Lenzuelaje <!-- fit: --> o similar — Para imágenes que ocupen toda la slide sin márgenes. ✅ Implementado: `fit=background`.

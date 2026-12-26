@@ -37,6 +37,13 @@ Theme menu: a grid with the current slide rendered in every palette. Arrows move
 Enter or click applies, Esc or T closes. If the presentation was opened with custom
 colors (frontmatter or CLI), that base theme is listed first as "personalizado".
 .TP
+.B P
+Presenter window (X11 only): notes, current and next slide, timer and clock. It also accepts
+the navigation keys. Esc or P closes it.
+.TP
+.B R
+Reset the presenter timer.
+.TP
 .B Left click on a link
 Open a Markdown link (http, https or mailto) with the default application.
 .TP
@@ -59,6 +66,9 @@ Scale the font size (e.g. 1.2).
 .BR \-\-transition\-ms " \fIms\fR"
 Transition duration in milliseconds, from 0 (instant cut) to 10000. Default: 300.
 Overrides the \fBtransition-ms\fR frontmatter key.
+.TP
+.BR \-\-presenter
+Open the presenter window at startup (X11 only).
 .TP
 .BR \-\-remote
 Listen on a local Unix socket for remote control commands (next, prev,
