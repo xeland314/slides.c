@@ -143,7 +143,7 @@ auto-generados por flex y no se cuentan en el coverage del proyecto.
 
 | Función | Razón |
 |:---|:---|
-| `backend_run()` | Requiere ventana gráfica (X11/Win32). Solo ejecutable en modo interactivo. |
+| `backend_run()` | Requiere ventana gráfica. En X11 y Wayland lo prueba `test_backends.py` con el ejecutable, fuera de esta medición. |
 | `main()` / `help.c` | CLI entry point, no testeable vía la biblioteca. |
 
 ## Generar reporte HTML (opcional)

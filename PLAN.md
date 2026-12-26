@@ -13,8 +13,8 @@ Solo lo pendiente; lo ya hecho está en el historial de git y en el README.
 
 ## Plataformas
 
-- **Backend nativo para Wayland**, sin dependencia de X11.
-- **Windows**: pestañas, selector propio, vista de carpeta (`Ctrl+A`) y ventana del presentador (`P`), que solo existen en X11.
+- **Wayland**: escala fraccionaria (hoy dibuja a la entera superior y el escritorio reduce) y métodos de entrada (IME) en el filtro del selector.
+- **Windows**: pestañas, selector propio, vista de carpeta (`Ctrl+A`) y ventana del presentador (`P`), que solo existen en Linux/BSD.
 
 ## Calidad
 

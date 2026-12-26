@@ -2,7 +2,7 @@
 name: c-slides
 description: >
   Crea presentaciones en formato Markdown para C-Slides (github.com/xeland314/slides.c), un presentador
-  minimalista de alto rendimiento escrito en C con X11/Win32, Cairo y Pango. Usa esta skill siempre que
+  minimalista de alto rendimiento escrito en C con X11/Wayland/Win32, Cairo y Pango. Usa esta skill siempre que
   el usuario quiera crear una presentación, diapositivas, slides, o un archivo .md para C-Slides. También
   úsala cuando quieran convertir contenido existente (notas, documentos, ideas) en una presentación, cuando
   pidan "hacer slides de X", o cuando necesiten frontmatter, transiciones entre slides, notas del
@@ -14,7 +14,7 @@ description: >
 # C-Slides Skill
 
 Genera archivos Markdown compatibles con C-Slides: un presentador minimalista para desarrolladores
-que renderiza Markdown directamente con Cairo + Pango, sobre X11 (Linux/BSD) o Win32 (Windows nativo).
+que renderiza Markdown directamente con Cairo + Pango, sobre Wayland o X11 (Linux/BSD) o Win32 (Windows nativo).
 
 ## Flujo de trabajo
 
@@ -352,7 +352,7 @@ También se pueden fijar colores individuales sin usar un tema completo:
 ./slides README.md               # un README sin '---' se auto-divide en slides
 ```
 
-Atajos de pestañas (X11): `Ctrl+O` abrir otro archivo, `Ctrl+A` ver en miniatura los `.md` de la carpeta, `Ctrl+Tab` / `Ctrl+Shift+Tab` cambiar,
+Atajos de pestañas (Linux/BSD): `Ctrl+O` abrir otro archivo, `Ctrl+A` ver en miniatura los `.md` de la carpeta, `Ctrl+Tab` / `Ctrl+Shift+Tab` cambiar,
 `Ctrl+1…9` ir a la pestaña N, `Ctrl+W` cerrar. `Tab` sigue siendo la vista general de slides.
 `T` abre el menú de temas para cambiar la paleta en vivo; si el archivo usa colores personalizados,
 ese tema base aparece primero como "personalizado" para poder volver a él.

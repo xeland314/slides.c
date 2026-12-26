@@ -545,8 +545,12 @@ static int pick_file_dialog(char *out, size_t n) {
     return GetOpenFileNameA(&ofn) ? 1 : 0;
 }
 
+int backend_select(const char *name) {
+    return strcmp(name, "auto") == 0 ? 0 : -1;
+}
+
 void backend_enable_presenter(void) {
-    fprintf(stderr, "La ventana del presentador solo está disponible en Linux/BSD (X11)\n");
+    fprintf(stderr, "La ventana del presentador solo está disponible en Linux/BSD\n");
 }
 
 void backend_enable_remote(const char *sock_path, const char *root) {

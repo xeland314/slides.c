@@ -7,8 +7,8 @@ void print_help(const char *prog) {
     printf("Without files, a file picker window opens. Several files open as tabs.\n\n");
     printf("Shortcuts:\n");
     printf("  T                       Theme menu (arrows/Enter apply, Esc close; custom base theme kept)\n");
-    printf("  P                       Presenter window: notes, next slide and timer (X11; R resets the timer)\n");
-    printf("Tab shortcuts (X11):\n");
+    printf("  P                       Presenter window: notes, next slide and timer (Linux/BSD; R resets the timer)\n");
+    printf("Tab shortcuts (Linux/BSD):\n");
     printf("  Ctrl+O                  Open another file (picker) in a new tab\n");
     printf("  Ctrl+A                  Folder view: thumbnails of the .md files in the current folder\n");
     printf("  Ctrl+Tab / Ctrl+PgDn    Next tab\n");
@@ -33,7 +33,8 @@ void print_help(const char *prog) {
     printf("  --kiosk <sec>           Auto-advance every N seconds (infinite loop)\n");
     printf("  --auto-advance <sec>    Same as --kiosk\n");
     printf("  --transition-ms <ms>    Transition duration, 0-10000 (default 300, 0 = instant cut)\n");
-    printf("  --presenter             Open the presenter window at startup (X11)\n");
+    printf("  --presenter             Open the presenter window at startup (Linux/BSD)\n");
+    printf("  --backend <name>        Window system: auto (default), wayland or x11\n");
     printf("  --remote                Enable remote control socket (see remote/README.md)\n");
     printf("  --remote-root <dir>     Folder the remote may open files from (default: first file's folder)\n");
     printf("  --remote-socket <path>  Socket path (default: $XDG_RUNTIME_DIR/c-slides.sock)\n");

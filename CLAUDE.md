@@ -8,7 +8,7 @@ Código, comentarios, mensajes de commit y textos de usuario van **en español**
 | Ruta | Lenguaje | Qué es |
 | :--- | :--- | :--- |
 | `src/core`, `src/render` | C | Parser Markdown, temas, render Cairo/Pango, exportación |
-| `src/ui` | C | Backends X11/Win32, selector, pestañas, menú de temas, `remote.c` |
+| `src/ui` | C | `backend_unix.c` (bucle de Linux/BSD) sobre `platform.h` (`platform_x11.c`, `platform_wayland.c`), `backend_win32.c`, selector, pestañas, menú de temas, `remote.c` |
 | `slider.h` | C | API pública de `libslider.so` (la usan los tests de Python) |
 | `ports/python` | Python | Tests con ctypes sobre `libslider.so` |
 | `remote/server` | Go 1.24 | `slides-remote`: puente HTTP/SSE ↔ socket de slides, SQLite (`modernc.org/sqlite`, sin cgo) |
@@ -36,7 +36,7 @@ cd remote/mobile && flutter analyze && flutter test
 Un cambio en el protocolo se hace **en un solo commit que toque las tres capas**:
 
 1. **C** `src/ui/remote.c` / `remote.h`: comandos (`remote_parse`) y validación de rutas.
-   `src/ui/backend_x11.c` → `remote_status_json()` produce el JSON de estado.
+   `src/ui/backend_unix.c` → `remote_status_json()` produce el JSON de estado.
 2. **Go** `remote/server/slides.go` → `Status` (refleja ese JSON);
    `api.go` → `AppStatus` (lo que ve el móvil, con rutas relativas a la raíz).
 3. **Dart** `remote/mobile/lib/models.dart` → `SlidesStatus.fromJson` (refleja `AppStatus`).
@@ -59,4 +59,6 @@ Tests que fijan el contrato: `ports/python/test_remote.py`, `remote/server/serve
 - La versión vive en `src/version.h` (presentador) y en `remote/server/main.go` (puente).
 - El control remoto solo existe en POSIX: en Windows `remote.c` compila stubs. No metas
   APIs POSIX fuera de los bloques `#ifndef _WIN32`.
-- Funcionalidades del backend X11 que no existan en Win32 deben documentarse como tales.
+- Las llamadas a X11 o Wayland van solo en su `platform_*.c`; `backend_unix.c` no depende de ninguno
+  (`make X11=0` y `make WAYLAND=0` deben compilar).
+- Funcionalidades de Linux/BSD que no existan en Win32 deben documentarse como tales.

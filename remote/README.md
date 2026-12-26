@@ -171,6 +171,6 @@ cd remote/mobile && flutter test
 
 ## Limitaciones
 
-- Solo Linux/BSD (backend X11): en Windows `--remote` avisa y no hace nada.
+- Solo Linux/BSD (X11 o Wayland): en Windows `--remote` avisa y no hace nada.
 - Desde el móvil se controla la pestaña activa; abrir una presentación ya abierta
   cambia a su pestaña.

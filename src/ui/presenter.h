@@ -5,7 +5,7 @@
 #include <cairo/cairo.h>
 
 /* Vista del presentador: diapositiva actual y siguiente, notas, tiempo y hora.
- * Solo dibuja con cairo; la ventana la gestiona el backend (hoy, X11). */
+ * Solo dibuja con cairo; la ventana la gestiona el backend (backend_unix.c). */
 
 typedef struct {
     cairo_surface_t *body;   /* miniaturas y notas ya dibujadas */

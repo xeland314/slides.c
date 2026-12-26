@@ -23,7 +23,14 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *));
 void backend_enable_remote(const char *sock_path, const char *root);
 
 /**
- * @brief Abre la ventana del presentador (notas) al arrancar. Solo X11: en
+ * @brief Elige el sistema de ventanas antes de backend_run(): "auto" (Wayland si la
+ *        sesión lo es; si no, X11), "wayland" o "x11". En Windows solo vale "auto".
+ * @return 0, o -1 si el nombre no es válido.
+ */
+int backend_select(const char *name);
+
+/**
+ * @brief Abre la ventana del presentador (notas) al arrancar. Solo Linux/BSD: en
  *        Windows avisa y no hace nada.
  */
 void backend_enable_presenter(void);

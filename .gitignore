@@ -25,6 +25,7 @@ slides-mingw-w64-x86_64.zip
 slides-linux-x86_64.zip
 run_tests_highlighter
 lexer_*.c
+src/ui/xdg-*-protocol.[ch]
 /slides.1
 bench/bench
 remote/server/slides-remote

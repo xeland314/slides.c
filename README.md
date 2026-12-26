@@ -115,7 +115,7 @@ Al cargar un archivo dividido se muestra en la terminal: `[slides] Auto-divisió
 - `<!-- notes: texto -->` en una línea
 - `<!-- notes:` ... `-->` multilinea
 - Se imprimen en la terminal al navegar
-- `P` (o `--presenter`) abre la **ventana del presentador**, solo en X11: notas, diapositiva actual
+- `P` (o `--presenter`) abre la **ventana del presentador**, solo en Linux/BSD: notas, diapositiva actual
   y siguiente, cronómetro y hora. Llévala a la pantalla del portátil y deja la principal en el
   proyector. `R` reinicia el cronómetro; se puede pasar de diapositiva desde ella.
 
@@ -159,15 +159,19 @@ cinco. Cualquier otro texto se omite y se avisa en la terminal. Ejemplo: `exampl
 
 ### Backends de ventana
 - **Win32** (Windows nativo) — GDI double-buffer, timer 60fps
+- **Wayland** (Linux/BSD) — Nativo, sin XWayland: al ritmo de la pantalla y nítido con escala 2x
 - **X11** (Linux/BSD) — Doble buffer, framerate adaptativo
-- Teclado, ratón, pantalla completa en ambos
+- Teclado, ratón, pantalla completa en todos
 
 ## Requisitos
 
 ### Linux
 ```bash
-sudo apt install libcairo2-dev libpango1.0-dev libx11-dev
+sudo apt install flex libcairo2-dev libpango1.0-dev libx11-dev \
+  libwayland-dev wayland-protocols libxkbcommon-dev
 ```
+`make` incluye X11 y Wayland según las bibliotecas que encuentre; con una basta. Para elegir:
+`make X11=0` (solo Wayland) o `make WAYLAND=0` (solo X11). Tras cambiarlo, `make clean`.
 
 ### Windows (MSYS2 MinGW64)
 Instala las dependencias desde la terminal MSYS2 (no PowerShell):
@@ -215,7 +219,8 @@ man slides
 | `--kiosk <sec>` | Avance automático cada N segundos (bucle infinito) |
 | `--auto-advance <sec>` | Igual que --kiosk |
 | `--transition-ms <ms>` | Duración de las transiciones, 0-10000 (por defecto 300; 0 = corte instantáneo) |
-| `--presenter` | Abre la ventana del presentador al arrancar (solo X11) |
+| `--presenter` | Abre la ventana del presentador al arrancar (solo Linux/BSD) |
+| `--backend <nombre>` | Sistema de ventanas: `auto` (por defecto), `wayland` o `x11` |
 | `--remote` | Control remoto desde el móvil (ver [`remote/README.md`](remote/README.md)) |
 | `--remote-root <dir>` | Carpeta que el móvil puede abrir (por defecto, la del primer archivo) |
 | `--remote-socket <ruta>` | Ruta del socket de control |
@@ -244,7 +249,7 @@ de colores y su uso en frontmatter está en [`docs/colors.md`](docs/colors.md).
 | `N` | Mostrar/ocultar número de slide y barra de progreso |
 | `T` | Menú de temas: cambia el tema en vivo |
 | `→` `←` `↑` `↓` `Enter` | Navegar y aplicar en el menú de temas (`Esc`/`T` cierra) |
-| `P` | Ventana del presentador: notas, siguiente y cronómetro (solo X11) |
+| `P` | Ventana del presentador: notas, siguiente y cronómetro (solo Linux/BSD) |
 | `R` | Reiniciar el cronómetro del presentador |
 | `Q` | Salir |
 
@@ -254,9 +259,9 @@ un enlace `http(s)://` o `mailto:` lo abre en el navegador; otros destinos (ruta
 El menú de temas (`T`) muestra la diapositiva actual renderizada con cada paleta. Si la presentación
 se abrió con colores personalizados (bloque `colors:` del frontmatter o flags `--bg`, `--title`, …),
 ese tema base aparece primero como **personalizado** para poder volver a él. El tema elegido se
-conserva en la recarga en caliente y es independiente en cada pestaña. Funciona en X11 y Windows.
+conserva en la recarga en caliente y es independiente en cada pestaña. Funciona en Linux/BSD y Windows.
 
-### Selector de archivos y pestañas (X11)
+### Selector de archivos y pestañas (Linux/BSD)
 
 Si ejecutas `./slides` sin archivo, aparece un selector de archivos Markdown (`.md`, `.markdown`)
 dentro de la propia ventana. Puedes abrir varias presentaciones a la vez como pestañas; la barra
@@ -372,12 +377,14 @@ src/
     export_svg.c      Exportación a SVG
   ui/
     backend_win32.c   Ventana Win32 (nativa)
-    backend_x11.c     Ventana X11 (modo presentador + selector + pestañas)
+    backend_unix.c    Bucle de Linux/BSD (modo presentador + selector + pestañas)
+    platform_x11.c    Ventanas y eventos de X11
+    platform_wayland.c  Ventanas y eventos de Wayland
     filepicker.c      Selector de archivos Markdown (Cairo/Pango)
-    filegrid.c        Vista de carpeta con miniaturas (Ctrl+A, X11)
+    filegrid.c        Vista de carpeta con miniaturas (Ctrl+A, Linux/BSD)
     tabs.c            Pestañas de presentaciones
-    thememenu.c       Menú de temas en vivo (tecla T, X11 y Win32)
-    presenter.c       Vista del presentador (tecla P, X11)
+    thememenu.c       Menú de temas en vivo (tecla T)
+    presenter.c       Vista del presentador (tecla P, Linux/BSD)
     remote.c          Socket de control remoto (--remote, POSIX)
     help.c            Ayuda (--help / --version)
     help.h
