@@ -158,6 +158,13 @@ Fenced code blocks with language identifier (e.g. ```c) are syntax-highlighted.
 .RE
 Paths are relative to the Markdown file, then to the current directory. Animated GIF images play during
 presentations and are rendered as static frames in exports.
+.SS Cover and end slides
+.RS
+<!\-\- slide\-type: cover \-\->
+.RE
+A designed title slide with the optional fields \fBcategoria:\fR, \fBicono:\fR and
+\fBhandle:\fR. With \fBend\fR, a closing slide with \fBdescripcion:\fR, \fBbotones:\fR
+and \fBhandle:\fR.
 .SS Lists
 Unordered lists use \-, \*, or \+. Ordered lists use numbers followed by a dot.
 .SS Tables

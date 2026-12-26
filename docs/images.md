@@ -5,6 +5,7 @@ Ejemplos ejecutables:
 
 ```bash
 ./slides examples/images_layout.md   # composiciones: logo, columnas, fotos en fila, pie
+./slides examples/cover_end.md       # portada, cierre, pie de foto e imagen de fondo
 ./slides examples/img_config.md      # cada propiedad de img: por separado
 ```
 

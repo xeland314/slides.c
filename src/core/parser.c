@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <stddef.h>
 
 // Trim in-place (modifica el buffer)
 static char *trim(char *s) {
@@ -481,6 +482,41 @@ static int slide_store(Slider *s, Slide *sl, ParsedLine *ln, AutoSplit *as) {
     return 1;
 }
 
+// Guarda "clave: valor" de una diapositiva cover/end. Lo que no se reconoce no se
+// muestra: se avisa para que no desaparezca sin explicación.
+static void layout_field(Slider *s, Slide *sl, char *t, const char *path, int num) {
+    static const struct { const char *key; size_t off; } fields[] = {
+        {"categoria",   offsetof(LayoutFields, category)},
+        {"categoría",   offsetof(LayoutFields, category)},
+        {"icono",       offsetof(LayoutFields, icon)},
+        {"descripcion", offsetof(LayoutFields, desc)},
+        {"descripción", offsetof(LayoutFields, desc)},
+        {"botones",     offsetof(LayoutFields, buttons)},
+        {"handle",      offsetof(LayoutFields, handle)},
+    };
+    char *colon = strchr(t, ':');
+    if (colon) {
+        *colon = '\0';
+        const char *key = trim(t);
+        for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); i++) {
+            if (strcmp(key, fields[i].key) != 0) continue;
+            const char *val = yaml_unquote(trim(colon + 1));
+            const char **slot = (const char **)((char *)&sl->fields + fields[i].off);
+            // El icono es una ruta si tiene extensión; si no, texto (emoji)
+            char file[MAX_LINE_LEN + sizeof(s->filepath)];
+            if (slot == &sl->fields.icon && strchr(val, '.')) {
+                resolve_asset(s, val, file, sizeof(file));
+                val = file;
+            }
+            *slot = arena_str(s, val);
+            return;
+        }
+        *colon = ':';
+    }
+    fprintf(stderr, "\033[1;33m[LINTER WARNING] Slide %d en %s: '%s' no se usa en una diapositiva cover/end\033[0m\n",
+            num, path, t);
+}
+
 // Crea la diapositiva automática siguiente a la actual. Devuelve 0 si se alcanzó MAX_SLIDES.
 static int autosplit_nueva(Slider *s, int *n, AutoSplit *as, const char *subtitulo) {
     if (*n + 1 >= MAX_SLIDES || !slides_reserve(s, *n + 1)) return 0;
@@ -722,6 +758,20 @@ Slider* slider_load(const char *path) {
             } else {
                 char *start = strstr(line, "<!--");
                 if (start) {
+                    char *dir = start + 4;
+                    while (*dir == ' ') dir++;
+                    if (strncmp(t, "<!--", 4) == 0 && strncmp(dir, "slide-type:", 11) == 0) {
+                        char val[16] = "";
+                        sscanf(dir + 11, " %15[a-z]", val);
+                        SlideLayout lay = strcmp(val, "cover") == 0 ? LAYOUT_COVER
+                                        : strcmp(val, "end") == 0 ? LAYOUT_END : LAYOUT_MARKDOWN;
+                        if (lay == LAYOUT_MARKDOWN && strcmp(val, "markdown") != 0)
+                            fprintf(stderr, "\033[1;33m[LINTER WARNING] Slide %d en %s: slide-type '%s' desconocido (cover, end)\033[0m\n",
+                                    n + 1, path, val);
+                        s->slides[n].layout = lay;
+                        continue;
+                    }
+
                     // Check for transition directive first
                     char *trans_indicator = strstr(start, "transition:");
                     if (trans_indicator) {
@@ -772,6 +822,13 @@ Slider* slider_load(const char *path) {
                     }
                 }
             }
+        }
+
+        // cover/end: solo títulos, imágenes de fondo y campos "clave: valor"
+        if (s->slides[n].layout != LAYOUT_MARKDOWN && t[strspn(t, "\r\n")] && t[0] != '!' &&
+            strncmp(t, "# ", 2) != 0 && strncmp(t, "## ", 3) != 0) {
+            layout_field(s, &s->slides[n], t, path, n + 1);
+            continue;
         }
 
         // Code block triple backticks
@@ -1117,6 +1174,11 @@ int slider_test_get_img_cfg_radius(Slider *s, int slide_idx, int line_idx) {
     if (line_idx < 0 || line_idx >= sl->nlines) return -2;
     if (!sl->lines[line_idx].img_cfg) return -2;
     return sl->lines[line_idx].img_cfg->radius;
+}
+
+int slider_test_get_layout(Slider *s, int slide_idx) {
+    if (!s || slide_idx < 0 || slide_idx >= s->n_slides) return -1;
+    return (int)s->slides[slide_idx].layout;
 }
 
 int slider_test_get_img_cfg_float(Slider *s, int slide_idx, int line_idx) {

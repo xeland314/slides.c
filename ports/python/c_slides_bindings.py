@@ -426,6 +426,9 @@ class CSlides:
     def test_get_img_cfg_float(self, slider, slide_idx, line_idx):
         return self.lib.slider_test_get_img_cfg_float(slider, slide_idx, line_idx)
 
+    def test_get_layout(self, slider, slide_idx):
+        return self.lib.slider_test_get_layout(slider, slide_idx)
+
     def preview_jpg(self, slider, index, view_w, view_h, out_w, quality=80):
         """Miniatura JPG en memoria, o None si falla."""
         fn = self.lib.slider_preview_jpg

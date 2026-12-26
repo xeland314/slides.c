@@ -6,6 +6,7 @@
 #include "render_table.h"
 #include "render_code.h"
 #include "render_transition.h"
+#include "render_layout.h"
 #include <pango/pangocairo.h>
 #include <math.h>
 #include <string.h>
@@ -267,6 +268,13 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
     PangoLayout *lay_h6       = lcached[10];
 
     draw_background(cr, s, slide, win_w, win_h, time_ms);
+
+    if (slide->layout != LAYOUT_MARKDOWN) {
+        Floats none = {0};
+        draw_logo(cr, s, content_w, time_ms, &none);
+        render_layout(cr, s, slide, win_w, win_h);
+        return;
+    }
 
     double y = MARGIN_Y;
     double cur_w = content_w;   // ancho al que están ajustados los layouts

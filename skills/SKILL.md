@@ -177,6 +177,26 @@ Se configuran por slide con un comentario HTML justo antes del contenido de esa 
 ```
 Tipos válidos: `fade`, `slide-left`, `slide-right`, `slide-up`, `slide-down`, `none`.
 
+### Portada y cierre
+Diseños centrados para la primera y la última slide (posteriores a la versión 0.7.0):
+```markdown
+<!-- slide-type: cover -->
+# Título de la charla
+## Subtítulo
+categoria: Taller
+icono: 🐱
+handle: @usuario
+```
+```markdown
+<!-- slide-type: end -->
+# Gracias / por venir
+descripcion: Texto bajo el título.
+botones: Me gusta, Comentar, Guardar
+handle: @usuario
+```
+Los campos son opcionales; `icono` es un emoji o la ruta de una imagen. En estas slides solo valen
+`#`, `##`, esos campos y una imagen `fit=background`: listas y párrafos no se muestran.
+
 ### Notas del presentador
 No se muestran en pantalla; se imprimen en consola al navegar a esa slide.
 ```markdown
@@ -232,8 +252,8 @@ Introducción breve del tema.
 ## Presentaciones con fotos
 
 No exportes a PNG para pegar encima fotos o logos con Pillow: solo existirían en ese PDF, no al
-presentar en vivo. Todo esto se hace en el propio `.md` (`float` y `logo` requieren una versión
-de C-Slides que los incluya; con una anterior, las fotos salen apiladas y sin logo).
+presentar en vivo. Todo esto se hace en el propio `.md` (`float` y `logo` requieren C-Slides 0.7.0;
+`caption`, `background` y `slide-type`, una posterior: compruébalo con `slides --version`).
 
 **Logo institucional en todas las slides**: `logo: img/logo.png` en el frontmatter.
 

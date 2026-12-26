@@ -132,12 +132,30 @@ typedef struct {
     int                ncols;
 } SlideLine;
 
+// Diseños especiales: <!-- slide-type: cover | end -->
+typedef enum {
+    LAYOUT_MARKDOWN = 0,
+    LAYOUT_COVER,
+    LAYOUT_END,
+} SlideLayout;
+
+// Campos "clave: valor" de una diapositiva cover/end; NULL si no se indican
+typedef struct {
+    const char *category;   // categoria: (cover)
+    const char *icon;       // icono: emoji o ruta de imagen (cover)
+    const char *desc;       // descripcion: (end)
+    const char *buttons;    // botones: textos separados por comas (end)
+    const char *handle;     // handle: usuario o web, al pie
+} LayoutFields;
+
 typedef struct {
     SlideLine *lines;       // nlines elementos (malloc, crece al cargar)
     char      *notes;       // NULL si no hay notas (malloc)
     int        nlines;
     int        cap_lines;
     TransitionType transition;
+    SlideLayout  layout;
+    LayoutFields fields;
     bool       has_anim;
 } Slide;
 

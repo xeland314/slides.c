@@ -116,6 +116,30 @@ Al cargar un archivo dividido se muestra en la terminal: `[slides] Auto-divisió
 - `<!-- notes:` ... `-->` multilinea
 - Se imprimen automáticamente al navegar
 
+### Portada y cierre
+
+```markdown
+<!-- slide-type: cover -->
+# Título de la charla
+## Subtítulo
+categoria: Taller
+icono: 🐱
+handle: @usuario
+
+---
+
+<!-- slide-type: end -->
+# Gracias / por venir
+descripcion: Texto bajo el título.
+botones: Me gusta, Comentar, Guardar
+handle: @usuario
+```
+
+Son dos diseños centrados con los colores del tema; el tamaño se adapta a la resolución.
+`slide-type` afecta solo a esa diapositiva. Todos los campos son opcionales: `icono` es un emoji
+o la ruta de una imagen, ` / ` parte en dos líneas el título del cierre, y `botones` admite hasta
+cinco. Cualquier otro texto se omite y se avisa en la terminal. Ejemplo: `examples/cover_end.md`.
+
 ### Hot reload
 - Detecta cambios en el archivo `.md` cada 500ms
 - Recarga automática preservando tema, fuente y escala
@@ -302,6 +326,7 @@ Referencia, recetas y limitaciones en [`docs/images.md`](docs/images.md).
 ```bash
 ./slides examples/features.md
 ./slides examples/images_layout.md
+./slides examples/cover_end.md            # portada, cierre, pie y fondo de imagen
 ./slides examples/transitions.md
 ./slides examples/custom_colors.md
 ./slides --palette dracula examples/frontmatter.md
@@ -333,6 +358,7 @@ src/
     render_code.c     Bloques de código con syntax highlighting
     render_links.c    Enlaces: estilo, zonas clicables y PDF
     render_transition.c  Transiciones entre diapositivas
+    render_layout.c   Diseños de portada y cierre (slide-type)
     export_png.c      Exportación a PNG
     export_jpg.c      Exportación a JPG
     export_pdf.c      Exportación a PDF
