@@ -8,6 +8,10 @@ class SlidesStatus {
   final String name;
   final int slide;
   final int count;
+
+  /// Cambia con el aspecto de la presentación: invalida las miniaturas. 0 si
+  /// slides es una versión sin miniaturas.
+  final int rev;
   final String title;
   final String notes;
   final List<String> tabs;
@@ -20,6 +24,7 @@ class SlidesStatus {
     this.name = '',
     this.slide = 0,
     this.count = 0,
+    this.rev = 0,
     this.title = '',
     this.notes = '',
     this.tabs = const [],
@@ -39,6 +44,7 @@ class SlidesStatus {
     name: j['name'] as String? ?? '',
     slide: (j['slide'] as num?)?.toInt() ?? 0,
     count: (j['count'] as num?)?.toInt() ?? 0,
+    rev: (j['rev'] as num?)?.toInt() ?? 0,
     title: j['title'] as String? ?? '',
     notes: j['notes'] as String? ?? '',
     tabs: (j['tabs'] as List?)?.cast<String>() ?? const [],

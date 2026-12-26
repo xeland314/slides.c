@@ -11,13 +11,14 @@ import unittest
 
 PATH_MAX = 4096
 
-RC_INVALID, RC_STATUS, RC_NEXT, RC_PREV, RC_FIRST, RC_LAST, RC_GOTO, RC_OPEN = range(8)
+RC_INVALID, RC_STATUS, RC_NEXT, RC_PREV, RC_FIRST, RC_LAST, RC_GOTO, RC_OPEN, RC_PREVIEW = range(9)
 
 
 class RemoteCmd(ctypes.Structure):
     _fields_ = [
         ("kind", ctypes.c_int),
         ("arg", ctypes.c_int),
+        ("width", ctypes.c_int),
         ("path", ctypes.c_char * PATH_MAX),
         ("error", ctypes.c_char_p),
     ]
@@ -96,6 +97,16 @@ class TestRemote(unittest.TestCase):
         cmd = self.parse("goto   12 \r\n")
         self.assertEqual((cmd.kind, cmd.arg), (RC_GOTO, 12))
         for bad in ("goto", "goto -1", "goto 3x", "goto abc"):
+            with self.subTest(line=bad):
+                self.assertEqual(self.parse(bad).kind, RC_INVALID)
+
+    def test_preview(self):
+        cmd = self.parse("preview 3 640\n")
+        self.assertEqual((cmd.kind, cmd.arg, cmd.width), (RC_PREVIEW, 3, 640))
+        self.assertEqual(self.parse("preview 0 1").width, 80)          # mínimo
+        self.assertEqual(self.parse("preview 0 999999").width, 1280)   # máximo
+        for bad in ("preview", "preview 1", "preview -1 300", "preview 1 0",
+                    "preview 1 300x", "preview 1 300 5", "preview a b"):
             with self.subTest(line=bad):
                 self.assertEqual(self.parse(bad).kind, RC_INVALID)
 

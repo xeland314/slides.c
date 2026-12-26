@@ -291,7 +291,7 @@ en el selector, clic para seleccionar y doble clic para abrir. En Windows se usa
 
 `--remote` abre un socket local para controlar la presentación desde la app móvil
 (`remote/mobile`, Flutter) a través del puente `slides-remote` (`remote/server`, Go + SQLite):
-pasar diapositivas, ver las notas y abrir otras presentaciones de la carpeta abierta y sus subcarpetas.
+pasar diapositivas, ver la actual y la siguiente en miniatura, leer las notas y abrir otras presentaciones de la carpeta abierta y sus subcarpetas.
 
 ```bash
 make remote

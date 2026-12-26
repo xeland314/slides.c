@@ -250,7 +250,7 @@ static const char *mode_name(Mode m) {
 
 // Respuesta JSON con el estado actual (o el error)
 static void remote_status_json(TabSet *ts, Mode mode, const Remote *r,
-                               const char *err, char *out, size_t n) {
+                               int view_w, int view_h, const char *err, char *out, size_t n) {
   size_t o = 0;
 #define PUT(...) do { if (o < n) o += (size_t)snprintf(out + o, n - o, __VA_ARGS__); } while (0)
 #define PUTSTR(str) do { if (o < n) o += remote_json_str(out + o, n - o, (str)); } while (0)
@@ -290,7 +290,8 @@ static void remote_status_json(TabSet *ts, Mode mode, const Remote *r,
     PUTSTR(fp);
     PUT(",\"name\":");
     PUTSTR(base_name(fp));
-    PUT(",\"slide\":%d,\"count\":%d,\"title\":", t->current, cnt);
+    PUT(",\"slide\":%d,\"count\":%d,\"rev\":%u,\"title\":", t->current, cnt,
+        presenter_rev(s, view_w, view_h));
     PUTSTR(heading);
     PUT(",\"notes\":");
     PUTSTR(notes);
@@ -302,6 +303,26 @@ static void remote_status_json(TabSet *ts, Mode mode, const Remote *r,
 #undef PUTSTR
   if (o >= n && n > 2) // truncado: al menos JSON válido
     snprintf(out, n, "{\"ok\":false,\"error\":\"respuesta demasiado grande\"}");
+}
+
+// Responde a `preview`: miniatura JPG en base64. Devuelve NULL si fue bien, o el
+// mensaje de error (entonces no ha respondido).
+static const char *remote_preview(int client, Slider *s, const RemoteCmd *rc,
+                                  int view_w, int view_h) {
+  if (rc->arg >= slider_get_count(s))
+    return "esa diapositiva no existe";
+  unsigned char *jpg;
+  size_t len = slider_preview_jpg(s, rc->arg, view_w, view_h, rc->width, 80, &jpg);
+  if (!len)
+    return "no se pudo dibujar la miniatura";
+  gchar *b64 = g_base64_encode(jpg, len);
+  free(jpg);
+  gchar *json = g_strdup_printf("{\"ok\":true,\"slide\":%d,\"rev\":%u,\"jpg\":\"%s\"}",
+                                rc->arg, presenter_rev(s, view_w, view_h), b64);
+  remote_reply(client, json);
+  g_free(json);
+  g_free(b64);
+  return NULL;
 }
 
 // ── Ventana del presentador (P o --presenter) ───────────────────────────────
@@ -926,8 +947,14 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
       while ((client = remote_accept(&remote, &rc)) >= 0) {
         const char *err = NULL;
         Tab *rt = tabs_active(&ts);
+        int view_h = win_h - (!fullscreen && ts.n >= 2 ? TAB_BAR_H : 0);
         if (rc.kind == RC_INVALID) {
           err = rc.error;
+        } else if (rc.kind == RC_PREVIEW) {
+          err = rt ? remote_preview(client, rt->s, &rc, win_w, view_h)
+                   : "no hay ninguna presentación abierta";
+          if (!err)
+            continue;
         } else if (rc.kind == RC_OPEN) {
           err = open_in_tab(&ts, rc.path, configure);
           if (!err) {
@@ -947,8 +974,9 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
         }
         if (rc.kind != RC_STATUS && !err)
           title_dirty = dirty = 1;
+        view_h = win_h - (!fullscreen && ts.n >= 2 ? TAB_BAR_H : 0); // open añade pestaña
         static char reply[24 * 1024];
-        remote_status_json(&ts, mode, &remote, err, reply, sizeof(reply));
+        remote_status_json(&ts, mode, &remote, win_w, view_h, err, reply, sizeof(reply));
         remote_reply(client, reply);
       }
     }

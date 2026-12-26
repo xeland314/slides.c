@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"net/http"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,6 +27,8 @@ const (
 	deviceNameMax = 64
 	recentLimit   = 10
 	pinDigits     = 6
+
+	maxPreviewWidth = 1280 // REMOTE_PREVIEW_MAX en src/ui/remote.h
 )
 
 type ctxKey int
@@ -85,6 +88,7 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("POST /api/unpair", s.auth(s.handleUnpair))
 	mux.Handle("GET /api/status", s.auth(s.handleStatus))
 	mux.Handle("GET /api/events", s.auth(s.handleEvents))
+	mux.Handle("GET /api/preview", s.auth(s.handlePreview))
 	mux.Handle("POST /api/command", s.auth(s.handleCommand))
 	mux.Handle("GET /api/presentations", s.auth(s.handlePresentations))
 	mux.Handle("POST /api/open", s.auth(s.handleOpen))
@@ -120,7 +124,9 @@ func logRequests(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		h.ServeHTTP(w, r)
-		if r.URL.Path != "/api/events" && r.URL.Path != "/api/status" {
+		switch r.URL.Path {
+		case "/api/events", "/api/status", "/api/preview": // demasiado frecuentes
+		default:
 			log.Printf("%s %s %s (%s)", r.RemoteAddr, r.Method, r.URL.Path, time.Since(start).Round(time.Millisecond))
 		}
 	})
@@ -158,6 +164,7 @@ type AppStatus struct {
 	Name    string   `json:"name"`
 	Slide   int      `json:"slide"`
 	Count   int      `json:"count"`
+	Rev     int      `json:"rev"` // cambia con el aspecto: invalida las miniaturas
 	Title   string   `json:"title"`
 	Notes   string   `json:"notes"`
 	Tabs    []string `json:"tabs"` // relativas (las de fuera de la raíz se omiten)
@@ -169,7 +176,7 @@ func toAppStatus(st *Status) AppStatus {
 	}
 	a := AppStatus{
 		Running: true, Root: filepath.Base(st.Root), Mode: st.Mode,
-		Slide: st.Slide, Count: st.Count, Title: st.Title, Notes: st.Notes, Tabs: []string{},
+		Slide: st.Slide, Count: st.Count, Rev: st.Rev, Title: st.Title, Notes: st.Notes, Tabs: []string{},
 	}
 	if st.File != nil {
 		a.File = RelPath(st.Root, *st.File)
@@ -298,6 +305,32 @@ func (s *Server) handleCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	st, err := s.slides.Send(cmd)
 	s.slidesResult(w, st, err)
+}
+
+// handlePreview: miniatura JPG de una diapositiva de la presentación en pantalla.
+// No admite rutas: solo se ve lo que ya está abierto en slides.
+func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	slide, err1 := strconv.Atoi(q.Get("slide"))
+	width, err2 := strconv.Atoi(q.Get("width"))
+	if err1 != nil || err2 != nil || slide < 0 || slide > 1000000 || width <= 0 || width > maxPreviewWidth {
+		writeErr(w, http.StatusBadRequest, "preview necesita 'slide' >= 0 y 'width' de 1 a 1280")
+		return
+	}
+	p, err := s.slides.Preview(slide, width)
+	switch {
+	case errors.Is(err, ErrNotRunning):
+		writeErr(w, http.StatusServiceUnavailable, err.Error())
+	case errors.Is(err, ErrPreview):
+		writeErr(w, http.StatusNotFound, err.Error())
+	case err != nil:
+		writeErr(w, http.StatusBadGateway, err.Error())
+	default:
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Slides-Rev", strconv.Itoa(p.Rev))
+		_, _ = w.Write(p.JPG)
+	}
 }
 
 // root pide a slides.c la carpeta abierta: es la única fuente de verdad.

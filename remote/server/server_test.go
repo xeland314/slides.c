@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -54,6 +55,18 @@ func (f *fakeSlides) handle(cmd string) string {
 	defer f.mu.Unlock()
 	f.cmds = append(f.cmds, cmd)
 	errMsg := ""
+	if strings.HasPrefix(cmd, "preview ") {
+		var n, w int
+		fmt.Sscanf(cmd, "preview %d %d", &n, &w)
+		p := Preview{OK: n < f.count, Rev: 7}
+		if p.OK {
+			p.JPG = []byte("\xff\xd8jpg")
+		} else {
+			p.Error = "esa diapositiva no existe"
+		}
+		b, _ := json.Marshal(p)
+		return string(b)
+	}
 	switch {
 	case cmd == "next" && f.slide < f.count-1:
 		f.slide++
@@ -69,7 +82,7 @@ func (f *fakeSlides) handle(cmd string) string {
 	}
 	st := Status{OK: errMsg == "", Error: errMsg, Root: f.root, Mode: "presenter",
 		Tabs: []string{f.file, "/fuera/x.md"}, File: &f.file, Name: filepath.Base(f.file),
-		Slide: f.slide, Count: f.count, Title: "Hola", Notes: "nota"}
+		Slide: f.slide, Count: f.count, Rev: 7, Title: "Hola", Notes: "nota"}
 	b, _ := json.Marshal(st)
 	return string(b)
 }
@@ -213,7 +226,7 @@ func TestCommands(t *testing.T) {
 	if code := e.do(t, "POST", "/api/command", map[string]string{"action": "next"}, &st); code != 200 {
 		t.Fatalf("next: %d", code)
 	}
-	if st.Slide != 1 || st.File != "a.md" || st.Root != filepath.Base(e.root) {
+	if st.Slide != 1 || st.Rev != 7 || st.File != "a.md" || st.Root != filepath.Base(e.root) {
 		t.Fatalf("estado: %+v", st)
 	}
 	if len(st.Tabs) != 1 || st.Tabs[0] != "a.md" {
@@ -232,6 +245,44 @@ func TestCommands(t *testing.T) {
 		if code := e.do(t, "POST", "/api/command", body, nil); code != 400 {
 			t.Errorf("%v: %d", body, code)
 		}
+	}
+}
+
+func TestPreview(t *testing.T) {
+	e := newEnv(t)
+	get := func(query, token string) (*http.Response, string) {
+		req, _ := http.NewRequest("GET", e.http.URL+"/api/preview?"+query, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp, string(b)
+	}
+	resp, body := get("slide=2&width=480", e.token)
+	if resp.StatusCode != 200 || body != "\xff\xd8jpg" ||
+		resp.Header.Get("Content-Type") != "image/jpeg" || resp.Header.Get("X-Slides-Rev") != "7" {
+		t.Fatalf("preview: %d %v %q", resp.StatusCode, resp.Header, body)
+	}
+	if e.fake.lastCmd() != "preview 2 480" {
+		t.Fatalf("comando: %s", e.fake.lastCmd())
+	}
+	if resp, _ := get("slide=2&width=480", "inventado"); resp.StatusCode != 401 {
+		t.Errorf("sin emparejar: %d", resp.StatusCode)
+	}
+	if resp, _ := get("slide=99&width=480", e.token); resp.StatusCode != 404 {
+		t.Errorf("fuera de rango: %d", resp.StatusCode)
+	}
+	for _, q := range []string{"", "slide=1", "slide=-1&width=100", "slide=1&width=0", "slide=1&width=5000", "slide=1%0Aopen&width=9"} {
+		if resp, _ := get(q, e.token); resp.StatusCode != 400 {
+			t.Errorf("%q: %d", q, resp.StatusCode)
+		}
+	}
+	e.fake.ln.Close()
+	if resp, _ := get("slide=0&width=480", e.token); resp.StatusCode != 503 {
+		t.Errorf("sin slides: %d", resp.StatusCode)
 	}
 }
 

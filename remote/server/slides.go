@@ -22,6 +22,7 @@ type Status struct {
 	Name  string   `json:"name"`
 	Slide int      `json:"slide"`
 	Count int      `json:"count"`
+	Rev   int      `json:"rev"` // cambia con el aspecto de la presentación (0 = slides antiguo)
 	Title string   `json:"title"`
 	Notes string   `json:"notes"`
 }
@@ -42,9 +43,8 @@ func DefaultSocketPath() string {
 	return fmt.Sprintf("/tmp/c-slides-%d.sock", os.Getuid())
 }
 
-// Send envía un comando (status, next, prev, first, last, goto N, open RUTA).
-// Si slides.c rechaza el comando devuelve el estado junto con un error.
-func (c *SlidesClient) Send(cmd string) (*Status, error) {
+// roundTrip envía una línea y devuelve la línea JSON de respuesta.
+func (c *SlidesClient) roundTrip(cmd string) ([]byte, error) {
 	if strings.ContainsAny(cmd, "\r\n") {
 		return nil, errors.New("comando inválido")
 	}
@@ -65,6 +65,16 @@ func (c *SlidesClient) Send(cmd string) (*Status, error) {
 	if err != nil && len(line) == 0 {
 		return nil, fmt.Errorf("leyendo de slides: %w", err)
 	}
+	return line, nil
+}
+
+// Send envía un comando (status, next, prev, first, last, goto N, open RUTA).
+// Si slides.c rechaza el comando devuelve el estado junto con un error.
+func (c *SlidesClient) Send(cmd string) (*Status, error) {
+	line, err := c.roundTrip(cmd)
+	if err != nil {
+		return nil, err
+	}
 	var st Status
 	if err := json.Unmarshal(line, &st); err != nil {
 		return nil, fmt.Errorf("respuesta inválida de slides: %w", err)
@@ -73,4 +83,30 @@ func (c *SlidesClient) Send(cmd string) (*Status, error) {
 		return &st, errors.New(st.Error)
 	}
 	return &st, nil
+}
+
+// Preview es la miniatura JPG de una diapositiva de la presentación activa.
+type Preview struct {
+	OK    bool   `json:"ok"`
+	Error string `json:"error"`
+	Rev   int    `json:"rev"`
+	JPG   []byte `json:"jpg"` // base64 en el JSON
+}
+
+// ErrPreview: slides.c está en marcha pero no pudo dar la miniatura.
+var ErrPreview = errors.New("miniatura no disponible")
+
+func (c *SlidesClient) Preview(slide, width int) (*Preview, error) {
+	line, err := c.roundTrip(fmt.Sprintf("preview %d %d", slide, width))
+	if err != nil {
+		return nil, err
+	}
+	var p Preview
+	if err := json.Unmarshal(line, &p); err != nil {
+		return nil, fmt.Errorf("respuesta inválida de slides: %w", err)
+	}
+	if !p.OK || len(p.JPG) == 0 {
+		return nil, fmt.Errorf("%w: %s", ErrPreview, p.Error)
+	}
+	return &p, nil
 }
