@@ -122,7 +122,7 @@ static void render_overview(HDC hdc, int w, int h) {
         cairo_scale(cr, s, s);
         cairo_rectangle(cr, 0, 0, w, h);
         cairo_clip(cr);
-        slider_render(g_slider, i, cr, w, h, 0.0);
+        slider_render_static(g_slider, i, cr, w, h);
         cairo_restore(cr);
 
         // Border
@@ -543,6 +543,14 @@ static int pick_file_dialog(char *out, size_t n) {
     ofn.lpstrTitle = "Abrir presentación";
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
     return GetOpenFileNameA(&ofn) ? 1 : 0;
+}
+
+int backend_select(const char *name) {
+    return strcmp(name, "auto") == 0 ? 0 : -1;
+}
+
+void backend_enable_presenter(void) {
+    fprintf(stderr, "La ventana del presentador solo está disponible en Linux/BSD\n");
 }
 
 void backend_enable_remote(const char *sock_path, const char *root) {

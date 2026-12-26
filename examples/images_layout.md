@@ -1,8 +1,8 @@
 ---
-logo: logo.png
+logo: ../logo.png
 ---
 # Composición con imágenes
-## Ejecutar desde la raíz del repositorio
+## Las rutas son relativas a este archivo
 
 El logo se indica una vez en el frontmatter y sale en todas las diapositivas.
 
@@ -12,7 +12,7 @@ El logo se indica una vez en el frontmatter y sale en todas las diapositivas.
 ## float=right
 
 <!-- img: float=right, radius=24 -->
-![gato](examples/gato.jpg)
+![gato](gato.jpg)
 
 - La foto se escribe antes que el texto que la acompaña
 - El texto ocupa el ancho que queda y se ajusta solo
@@ -26,7 +26,7 @@ El logo se indica una vez en el frontmatter y sale en todas las diapositivas.
 ## float=left, width=30%
 
 <!-- img: float=left, width=30%, radius=24 -->
-![gato](examples/gato.jpg)
+![gato](gato.jpg)
 
 | Clave | Valor |
 | :--- | :--- |
@@ -45,21 +45,21 @@ int main(void) { return 0; }
 - C-Slides apila las imágenes: para ponerlas en fila con pie se unen antes
 - Sin directiva, la tira se ajusta sola al espacio que queda
 
-![Foto, Nord y Dracula](examples/tira.png)
+![Foto, Nord y Dracula](tira.png)
 
 ---
 
 # Foto con texto debajo
 ## Hay que reservar sitio con height
 
-<!-- img: height=60%, radius=24 -->
-![gato](examples/gato.jpg)
+<!-- img: height=60%, radius=24, caption=true -->
+![El pie sale de la descripción, con caption=true](gato.jpg)
 
-*Un pie de foto es una línea de texto normal, siempre a la izquierda.*
+Y debajo sigue el texto normal.
 
 ---
 
 # Imagen protagonista
 
 <!-- img: fit=cover -->
-![gato](examples/gato.jpg)
+![gato](gato.jpg)

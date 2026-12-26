@@ -8,7 +8,7 @@
 /* Menú de temas (tecla T): cuadrícula con la diapositiva actual renderizada en
  * cada tema. Si el tema con el que se abrió la presentación es personalizado
  * (colores del frontmatter o de la CLI), aparece como primera entrada para
- * poder volver a él. Independiente de la plataforma (X11 y Win32). */
+ * poder volver a él. Independiente de la plataforma (Linux/BSD y Win32). */
 
 #define THEMEMENU_COLS 4
 

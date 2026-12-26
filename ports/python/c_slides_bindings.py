@@ -31,6 +31,7 @@ class ImgFit:
     COVER = 1
     CONTAIN = 2
     FILL = 3
+    BACKGROUND = 4
 
 class ImgAlign:
     CENTER = 0
@@ -68,6 +69,8 @@ class ImageConfig(ctypes.Structure):
         ("radius", ctypes.c_int),
         ("align", ctypes.c_int),
         ("floating", ctypes.c_int),
+        ("show_caption", ctypes.c_int),
+        ("caption", ctypes.c_char_p),
     ]
 
 class SlideLine(ctypes.Structure):
@@ -78,6 +81,7 @@ class SlideLine(ctypes.Structure):
         ("cols", ctypes.POINTER(ctypes.c_char * 256)),
         ("ncols", ctypes.c_int),
         ("img_cfg", ctypes.POINTER(ImageConfig)),
+        ("alt", ctypes.c_char * 256),
     ]
 
 class Theme(ctypes.Structure):
@@ -421,6 +425,24 @@ class CSlides:
 
     def test_get_img_cfg_float(self, slider, slide_idx, line_idx):
         return self.lib.slider_test_get_img_cfg_float(slider, slide_idx, line_idx)
+
+    def test_get_layout(self, slider, slide_idx):
+        return self.lib.slider_test_get_layout(slider, slide_idx)
+
+    def preview_jpg(self, slider, index, view_w, view_h, out_w, quality=80):
+        """Miniatura JPG en memoria, o None si falla."""
+        fn = self.lib.slider_preview_jpg
+        fn.argtypes = [ctypes.c_void_p] + [ctypes.c_int] * 5 + [ctypes.POINTER(ctypes.c_void_p)]
+        fn.restype = ctypes.c_size_t
+        out = ctypes.c_void_p()
+        n = fn(slider, index, view_w, view_h, out_w, quality, ctypes.byref(out))
+        if not n:
+            return None
+        data = ctypes.string_at(out, n)
+        free = ctypes.CDLL(None).free
+        free.argtypes = [ctypes.c_void_p]
+        free(out)
+        return data
 
     def test_get_logo(self, slider):
         self.lib.slider_test_get_logo.restype = ctypes.c_char_p

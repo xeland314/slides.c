@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -120,6 +121,28 @@ class RemoteApi {
   Future<SlidesStatus> command(String action, {int? slide}) async {
     final j = await _post('/api/command', {'action': action, 'slide': ?slide});
     return SlidesStatus.fromJson((j as Map).cast());
+  }
+
+  /// Miniatura JPG de la diapositiva [slide]. Falla si la presentación cambió y
+  /// ya no corresponde a [rev].
+  Future<Uint8List> preview(int slide, int width, int rev) async {
+    try {
+      final r = await _client
+          .get(
+            _u('/api/preview', {'slide': '$slide', 'width': '$width'}),
+            headers: _headers,
+          )
+          .timeout(_timeout);
+      if (r.statusCode != 200) await _decode(r);
+      if (r.headers['x-slides-rev'] != '$rev') {
+        throw const ApiException(0, 'La presentación cambió');
+      }
+      return r.bodyBytes;
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      throw const ApiException(0, 'No se pudo conectar con el servidor');
+    }
   }
 
   Future<PresentationList> presentations({bool refresh = false}) async {

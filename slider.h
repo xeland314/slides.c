@@ -2,6 +2,7 @@
 #define SLIDER_H
 
 #include <cairo/cairo.h>
+#include <stddef.h>
 
 /**
  * @struct Slider
@@ -39,6 +40,22 @@ int slider_get_count(Slider *s);
  * @param time_ms Current time in milliseconds (for animations).
  */
 void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, double time_ms);
+
+/**
+ * @brief Renders a slide (background included) without transitions, for thumbnails.
+ */
+void slider_render_static(Slider *s, int index, cairo_t *cr, int w, int h);
+
+/**
+ * @brief Encodes a thumbnail of a slide as JPEG in memory.
+ * @param view_w Width of the view the slide is laid out for.
+ * @param view_h Height of that view.
+ * @param out_w Width of the thumbnail; the height keeps the view's aspect ratio.
+ * @param out Receives a malloc'ed buffer that the caller must free().
+ * @return Size in bytes, or 0 on error.
+ */
+size_t slider_preview_jpg(Slider *s, int index, int view_w, int view_h, int out_w,
+                          int quality, unsigned char **out);
 
 /**
  * @brief Exports a specific slide to a PNG file.

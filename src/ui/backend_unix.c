@@ -3,17 +3,12 @@
 #include "backend.h"
 #include "filegrid.h"
 #include "filepicker.h"
+#include "platform.h"
+#include "presenter.h"
 #include "remote.h"
 #include "tabs.h"
-#include <X11/Xatom.h>
-#include <X11/Xlib.h>
-#include <X11/Xutil.h>
-#include <X11/cursorfont.h>
-#include <X11/keysym.h>
-#include <cairo/cairo-xlib.h>
 #include <limits.h>
 #include <locale.h>
-#include <poll.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +21,7 @@
 #define OVERVIEW_COLS 4
 #define DOUBLE_CLICK_MS 400.0
 #define RELOAD_CHECK_MS 500.0
+#define FRAME_MS 15.0
 
 typedef enum { MODE_PRESENTER, MODE_PICKER, MODE_FILES } Mode;
 
@@ -40,15 +36,12 @@ static const char *base_name(const char *p) {
   return s ? s + 1 : p;
 }
 
-// Título en UTF-8 (_NET_WM_NAME) con respaldo ASCII en WM_NAME
-static void set_title(Display *disp, Window win, const char *name) {
+static const Platform *plat;
+
+static void set_title(WinId win, const char *name) {
   char title[700];
   snprintf(title, sizeof(title), "C-Slides \xE2\x80\x94 %s", name);
-  XStoreName(disp, win, "C-Slides");
-  Atom net_name = XInternAtom(disp, "_NET_WM_NAME", False);
-  Atom utf8 = XInternAtom(disp, "UTF8_STRING", False);
-  XChangeProperty(disp, win, net_name, utf8, 8, PropModeReplace,
-                  (unsigned char *)title, (int)strlen(title));
+  plat->win_title(win, title);
 }
 
 // Cambia de pestaña: reinicia temporización para no disparar kiosk/transiciones
@@ -249,7 +242,7 @@ static const char *mode_name(Mode m) {
 
 // Respuesta JSON con el estado actual (o el error)
 static void remote_status_json(TabSet *ts, Mode mode, const Remote *r,
-                               const char *err, char *out, size_t n) {
+                               int view_w, int view_h, const char *err, char *out, size_t n) {
   size_t o = 0;
 #define PUT(...) do { if (o < n) o += (size_t)snprintf(out + o, n - o, __VA_ARGS__); } while (0)
 #define PUTSTR(str) do { if (o < n) o += remote_json_str(out + o, n - o, (str)); } while (0)
@@ -289,7 +282,8 @@ static void remote_status_json(TabSet *ts, Mode mode, const Remote *r,
     PUTSTR(fp);
     PUT(",\"name\":");
     PUTSTR(base_name(fp));
-    PUT(",\"slide\":%d,\"count\":%d,\"title\":", t->current, cnt);
+    PUT(",\"slide\":%d,\"count\":%d,\"rev\":%u,\"title\":", t->current, cnt,
+        presenter_rev(s, view_w, view_h));
     PUTSTR(heading);
     PUT(",\"notes\":");
     PUTSTR(notes);
@@ -303,6 +297,114 @@ static void remote_status_json(TabSet *ts, Mode mode, const Remote *r,
     snprintf(out, n, "{\"ok\":false,\"error\":\"respuesta demasiado grande\"}");
 }
 
+// Responde a `preview`: miniatura JPG en base64. Devuelve NULL si fue bien, o el
+// mensaje de error (entonces no ha respondido).
+static const char *remote_preview(int client, Slider *s, const RemoteCmd *rc,
+                                  int view_w, int view_h) {
+  if (rc->arg >= slider_get_count(s))
+    return "esa diapositiva no existe";
+  unsigned char *jpg;
+  size_t len = slider_preview_jpg(s, rc->arg, view_w, view_h, rc->width, 80, &jpg);
+  if (!len)
+    return "no se pudo dibujar la miniatura";
+  gchar *b64 = g_base64_encode(jpg, len);
+  free(jpg);
+  gchar *json = g_strdup_printf("{\"ok\":true,\"slide\":%d,\"rev\":%u,\"jpg\":\"%s\"}",
+                                rc->arg, presenter_rev(s, view_w, view_h), b64);
+  remote_reply(client, json);
+  g_free(json);
+  g_free(b64);
+  return NULL;
+}
+
+// ── Ventana del presentador (P o --presenter) ───────────────────────────────
+
+#define PRESENTER_WIN_W 1100
+#define PRESENTER_WIN_H 650
+
+static int presenter_wanted = 0;
+void backend_enable_presenter(void) { presenter_wanted = 1; }
+
+typedef struct {
+  int open;
+  int w, h, dirty;
+  double start;  // origen del cronómetro
+  long last_sec; // último segundo dibujado
+  PresenterView view;
+} PresenterWin;
+
+static void presenter_open(PresenterWin *p) {
+  if (plat->win_open(WIN_PRESENTER, PRESENTER_WIN_W, PRESENTER_WIN_H) != 0)
+    return;
+  p->open = 1;
+  p->w = PRESENTER_WIN_W;
+  p->h = PRESENTER_WIN_H;
+  set_title(WIN_PRESENTER, "Presentador");
+  p->start = get_time_ms();
+  p->dirty = 1;
+}
+
+static void presenter_close(PresenterWin *p) {
+  if (!p->open)
+    return;
+  presenter_free(&p->view);
+  plat->win_close(WIN_PRESENTER);
+  p->open = 0;
+}
+
+static void presenter_draw(PresenterWin *p, Tab *t, int view_w, int view_h) {
+  cairo_t *cr = plat->begin(WIN_PRESENTER);
+  if (!cr)
+    return; // sigue pendiente
+  char clock[16];
+  time_t now = time(NULL);
+  strftime(clock, sizeof(clock), "%H:%M", localtime(&now));
+  double elapsed = get_time_ms() - p->start;
+  presenter_render(&p->view, cr, p->w, p->h, t ? t->s : NULL, t ? t->current : 0,
+                   view_w, view_h, elapsed, clock);
+  plat->end(WIN_PRESENTER);
+  p->last_sec = (long)(elapsed / 1000.0);
+  p->dirty = 0;
+}
+
+// ── Plataforma ───────────────────────────────────────────────────────────────
+
+static const char *platform_name = NULL; // NULL = automática
+
+int backend_select(const char *name) {
+  if (strcmp(name, "auto") != 0 && strcmp(name, "x11") != 0 && strcmp(name, "wayland") != 0)
+    return -1;
+  platform_name = strcmp(name, "auto") == 0 ? NULL : name;
+  return 0;
+}
+
+static int platform_open(void) {
+  const Platform *all[] = {
+#ifdef HAVE_WAYLAND
+      &platform_wayland, // solo conecta si la sesión es Wayland
+#endif
+#ifdef HAVE_X11
+      &platform_x11,
+#endif
+  };
+  int built = 0;
+  for (size_t i = 0; i < sizeof(all) / sizeof(all[0]); i++) {
+    if (platform_name && strcmp(platform_name, all[i]->name) != 0)
+      continue;
+    built = 1;
+    if (all[i]->open() == 0) {
+      plat = all[i];
+      return 0;
+    }
+  }
+  if (!built)
+    fprintf(stderr, "Este slides se compiló sin soporte para %s\n", platform_name);
+  else
+    fprintf(stderr, "No se pudo abrir la pantalla (%s)\n",
+            platform_name ? platform_name : "ni Wayland ni X11");
+  return -1;
+}
+
 int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
   TabSet ts;
   tabs_init(&ts);
@@ -313,48 +415,17 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
     ts.active = 0;
 
   setlocale(LC_CTYPE, "");
-  Display *disp = XOpenDisplay(NULL);
-  if (!disp) {
-    fputs("No se pudo abrir display X11\n", stderr);
+  if (platform_open() != 0) {
     tabs_free(&ts);
     return 1;
   }
-
-  int scr = DefaultScreen(disp);
-  int sw = DisplayWidth(disp, scr);
-  int sh = DisplayHeight(disp, scr);
-
-  int wx = (sw - WIN_W) / 2;
-  int wy = (sh - WIN_H) / 2;
-  Window win = XCreateSimpleWindow(disp, RootWindow(disp, scr), wx, wy, WIN_W,
-                                   WIN_H, 0, 0, 0);
-
-  XSelectInput(disp, win,
-               KeyPressMask | ButtonPressMask | PointerMotionMask | StructureNotifyMask |
-                   ExposureMask);
-  Atom wm_delete = XInternAtom(disp, "WM_DELETE_WINDOW", False);
-  XSetWMProtocols(disp, win, &wm_delete, 1);
-  Atom wm_state = XInternAtom(disp, "_NET_WM_STATE", False);
-  Atom fs_atom = XInternAtom(disp, "_NET_WM_STATE_FULLSCREEN", False);
-  XMapWindow(disp, win);
-
-  // Entrada de texto UTF-8 (filtro del selector); si falla, XLookupString
-  XIM xim = NULL;
-  XIC xic = NULL;
-  if (XSetLocaleModifiers("") != NULL)
-    xim = XOpenIM(disp, NULL, NULL, NULL);
-  if (xim) {
-    xic = XCreateIC(xim, XNInputStyle, XIMPreeditNothing | XIMStatusNothing,
-                    XNClientWindow, win, XNFocusWindow, win, NULL);
-  }
-
   int win_w = WIN_W, win_h = WIN_H;
-  cairo_surface_t *sfc_screen = cairo_xlib_surface_create(
-      disp, win, DefaultVisual(disp, scr), win_w, win_h);
-  cairo_surface_t *sfc_back = cairo_surface_create_similar(
-      sfc_screen, CAIRO_CONTENT_COLOR, win_w, win_h);
-  cairo_t *cr = cairo_create(sfc_back);
-  cairo_t *cr_flip = cairo_create(sfc_screen);
+  if (plat->win_open(WIN_MAIN, win_w, win_h) != 0) {
+    fputs("No se pudo crear la ventana\n", stderr);
+    plat->close();
+    tabs_free(&ts);
+    return 1;
+  }
 
   int running = 1, dirty = 1, fullscreen = 0;
   Mode mode = MODE_PRESENTER;
@@ -366,10 +437,8 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
   int title_dirty = 1;
   double last_click_time = 0;
   int last_click_x = -100, last_click_y = -100;
-  int exit_code = 0;
   int mouse_x = -1, mouse_y = -1;
   int hand = 0, was_animating = 0;
-  Cursor hand_cursor = XCreateFontCursor(disp, XC_hand2);
 
   if (ts.n == 0) {
     fp_init(&fp, NULL);
@@ -390,12 +459,29 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
     sigaction(SIGTERM, &sa, NULL);
   }
 
+  PresenterWin pw = {0};
+  if (presenter_wanted)
+    presenter_open(&pw);
+
   while (running) {
-    while (XPending(disp)) {
-      XEvent ev;
-      XNextEvent(disp, &ev);
-      if (XFilterEvent(&ev, None))
-        continue;
+    UiEvent ev;
+    while (running && plat->next_event(&ev)) {
+      // La ventana del presentador solo comparte el teclado con la principal
+      if (ev.win == WIN_PRESENTER) {
+        if (!pw.open)
+          continue; // eventos rezagados de una ventana ya cerrada
+        if (ev.type == UI_EXPOSE) {
+          pw.dirty = 1;
+        } else if (ev.type == UI_RESIZE) {
+          pw.w = ev.w;
+          pw.h = ev.h;
+          pw.dirty = 1;
+        } else if (ev.type == UI_CLOSE || (ev.type == UI_KEY && ev.key == UK_Escape)) {
+          presenter_close(&pw);
+        }
+        if (!pw.open || ev.type != UI_KEY || mode != MODE_PRESENTER)
+          continue;
+      }
 
       Tab *t = tabs_active(&ts);
       Slider *s = t ? t->s : NULL;
@@ -404,13 +490,13 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
                       ? TAB_BAR_H : 0;
       int view_h = win_h - bar_h;
 
-      if (ev.type == KeyPress && mode == MODE_PICKER) {
-        KeySym ks = XLookupKeysym(&ev.xkey, 0);
-        int ctrl = (ev.xkey.state & ControlMask) != 0;
+      if (ev.type == UI_KEY && mode == MODE_PICKER) {
+        unsigned ks = ev.key;
+        int ctrl = ev.ctrl;
         FPResult r = FP_NONE;
-        if (ctrl && (ks == XK_h || ks == XK_H)) {
+        if (ctrl && ks == UK_h) {
           r = fp_key(&fp, FPK_TOGGLE_HIDDEN, NULL);
-        } else if (ctrl && (ks == XK_a || ks == XK_A)) {
+        } else if (ctrl && ks == UK_a) {
           // Ver la carpeta del selector como cuadrícula
           if (fg_ready)
             fg_free(&fg);
@@ -419,27 +505,18 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
           fg_back = MODE_PICKER;
           mode = MODE_FILES;
           title_dirty = dirty = 1;
-        } else if (ks == XK_Up || ks == XK_KP_Up) r = fp_key(&fp, FPK_UP, NULL);
-        else if (ks == XK_Down || ks == XK_KP_Down) r = fp_key(&fp, FPK_DOWN, NULL);
-        else if (ks == XK_Prior || ks == XK_KP_Prior) r = fp_key(&fp, FPK_PAGEUP, NULL);
-        else if (ks == XK_Next || ks == XK_KP_Next) r = fp_key(&fp, FPK_PAGEDOWN, NULL);
-        else if (ks == XK_Home) r = fp_key(&fp, FPK_HOME, NULL);
-        else if (ks == XK_End) r = fp_key(&fp, FPK_END, NULL);
-        else if (ks == XK_Return || ks == XK_KP_Enter) r = fp_key(&fp, FPK_ENTER, NULL);
-        else if (ks == XK_BackSpace) r = fp_key(&fp, FPK_BACKSPACE, NULL);
-        else if (ks == XK_Escape) r = fp_key(&fp, FPK_ESCAPE, NULL);
+        } else if (ks == UK_Up || ks == UK_KP_Up) r = fp_key(&fp, FPK_UP, NULL);
+        else if (ks == UK_Down || ks == UK_KP_Down) r = fp_key(&fp, FPK_DOWN, NULL);
+        else if (ks == UK_Prior || ks == UK_KP_Prior) r = fp_key(&fp, FPK_PAGEUP, NULL);
+        else if (ks == UK_Next || ks == UK_KP_Next) r = fp_key(&fp, FPK_PAGEDOWN, NULL);
+        else if (ks == UK_Home) r = fp_key(&fp, FPK_HOME, NULL);
+        else if (ks == UK_End) r = fp_key(&fp, FPK_END, NULL);
+        else if (ks == UK_Return || ks == UK_KP_Enter) r = fp_key(&fp, FPK_ENTER, NULL);
+        else if (ks == UK_BackSpace) r = fp_key(&fp, FPK_BACKSPACE, NULL);
+        else if (ks == UK_Escape) r = fp_key(&fp, FPK_ESCAPE, NULL);
         else if (!ctrl) {
-          char buf[64] = {0};
-          int len = 0;
-          Status st;
-          if (xic)
-            len = Xutf8LookupString(xic, &ev.xkey, buf, sizeof(buf) - 1, NULL, &st);
-          else
-            len = XLookupString(&ev.xkey, buf, sizeof(buf) - 1, NULL, NULL);
-          if (len > 0) {
-            buf[len] = '\0';
-            r = fp_key(&fp, FPK_TEXT, buf);
-          }
+          if (ev.text[0])
+            r = fp_key(&fp, FPK_TEXT, ev.text);
         }
         if (r == FP_REDRAW)
           dirty = 1;
@@ -473,33 +550,33 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
         continue;
       }
 
-      if (mode == MODE_FILES && (ev.type == KeyPress || ev.type == ButtonPress)) {
+      if (mode == MODE_FILES && (ev.type == UI_KEY || ev.type == UI_BUTTON)) {
         int open_sel = 0, close = 0, to_picker = 0;
         fg_set_status(&fg, NULL);
-        if (ev.type == KeyPress) {
-          KeySym ks = XLookupKeysym(&ev.xkey, 0);
-          int ctrl = (ev.xkey.state & ControlMask) != 0;
-          if (ctrl && (ks == XK_o || ks == XK_O)) to_picker = 1;
-          else if (ks == XK_Escape || (ctrl && (ks == XK_a || ks == XK_A))) close = 1;
-          else if (ks == XK_Return || ks == XK_KP_Enter || ks == XK_space) open_sel = 1;
-          else if (ks == XK_Right || ks == XK_Tab) fg_move(&fg, 1, 0);
-          else if (ks == XK_Left || ks == XK_ISO_Left_Tab) fg_move(&fg, -1, 0);
-          else if (ks == XK_Down) fg_move(&fg, 0, 1);
-          else if (ks == XK_Up) fg_move(&fg, 0, -1);
-          else if (ks == XK_Next) fg_select(&fg, fg.sel + FILEGRID_COLS * FILEGRID_ROWS);
-          else if (ks == XK_Prior) fg_select(&fg, fg.sel - FILEGRID_COLS * FILEGRID_ROWS);
-          else if (ks == XK_Home) fg_select(&fg, 0);
-          else if (ks == XK_End) fg_select(&fg, fg.n - 1);
-          else if (ks == XK_q) running = 0;
-        } else if (ev.xbutton.button == Button1) {
-          int idx = fg_hit(&fg, win_w, win_h, ev.xbutton.x, ev.xbutton.y);
+        if (ev.type == UI_KEY) {
+          unsigned ks = ev.key;
+          int ctrl = ev.ctrl;
+          if (ctrl && ks == UK_o) to_picker = 1;
+          else if (ks == UK_Escape || (ctrl && ks == UK_a)) close = 1;
+          else if (ks == UK_Return || ks == UK_KP_Enter || ks == UK_space) open_sel = 1;
+          else if (ks == UK_Right || ks == UK_Tab) fg_move(&fg, 1, 0);
+          else if (ks == UK_Left || ks == UK_ISO_Left_Tab) fg_move(&fg, -1, 0);
+          else if (ks == UK_Down) fg_move(&fg, 0, 1);
+          else if (ks == UK_Up) fg_move(&fg, 0, -1);
+          else if (ks == UK_Next) fg_select(&fg, fg.sel + FILEGRID_COLS * FILEGRID_ROWS);
+          else if (ks == UK_Prior) fg_select(&fg, fg.sel - FILEGRID_COLS * FILEGRID_ROWS);
+          else if (ks == UK_Home) fg_select(&fg, 0);
+          else if (ks == UK_End) fg_select(&fg, fg.n - 1);
+          else if (ks == UK_q) running = 0;
+        } else if (ev.button == UB_LEFT) {
+          int idx = fg_hit(&fg, win_w, win_h, ev.x, ev.y);
           if (idx >= 0) {
             fg_select(&fg, idx);
             open_sel = 1;
           }
-        } else if (ev.xbutton.button == Button3) close = 1;
-        else if (ev.xbutton.button == Button4) fg_move(&fg, 0, -1);
-        else if (ev.xbutton.button == Button5) fg_move(&fg, 0, 1);
+        } else if (ev.button == UB_RIGHT) close = 1;
+        else if (ev.button == UB_WHEEL_UP) fg_move(&fg, 0, -1);
+        else if (ev.button == UB_WHEEL_DOWN) fg_move(&fg, 0, 1);
 
         char path[PATH_MAX];
         if (open_sel && fg_selected_path(&fg, path, sizeof(path))) {
@@ -522,12 +599,12 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
         continue;
       }
 
-      if (ev.type == KeyPress && t) {
-        KeySym ks = XLookupKeysym(&ev.xkey, 0);
-        int ctrl = (ev.xkey.state & ControlMask) != 0;
-        int shift = (ev.xkey.state & ShiftMask) != 0;
+      if (ev.type == UI_KEY && t) {
+        unsigned ks = ev.key;
+        int ctrl = ev.ctrl;
+        int shift = ev.shift;
         // Atajos de pestañas (antes de Tab / PageUp / PageDown)
-        if (ctrl && (ks == XK_o || ks == XK_O)) {
+        if (ctrl && ks == UK_o) {
           char dir[PATH_MAX];
           picker_start_dir(&ts, dir, sizeof(dir));
           if (fp_ready)
@@ -536,7 +613,7 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
           fp_ready = 1;
           mode = MODE_PICKER;
           title_dirty = dirty = 1;
-        } else if (ctrl && (ks == XK_a || ks == XK_A)) {
+        } else if (ctrl && ks == UK_a) {
           char dir[PATH_MAX];
           picker_start_dir(&ts, dir, sizeof(dir));
           if (fg_ready)
@@ -546,7 +623,7 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
           fg_back = MODE_PRESENTER;
           mode = MODE_FILES;
           title_dirty = dirty = 1;
-        } else if (ctrl && (ks == XK_w || ks == XK_W)) {
+        } else if (ctrl && ks == UK_w) {
           tabs_close(&ts, ts.active);
           if (ts.n == 0) {
             if (fp_ready)
@@ -558,149 +635,149 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
             activate_tab(&ts, ts.active);
           }
           title_dirty = dirty = 1;
-        } else if (ctrl && ((ks == XK_Tab && !shift) || ks == XK_Next)) {
+        } else if (ctrl && ((ks == UK_Tab && !shift) || ks == UK_Next)) {
           tabs_next(&ts);
           activate_tab(&ts, ts.active);
           title_dirty = dirty = 1;
-        } else if (ctrl && ((ks == XK_Tab && shift) || ks == XK_ISO_Left_Tab ||
-                            ks == XK_Prior)) {
+        } else if (ctrl && ((ks == UK_Tab && shift) || ks == UK_ISO_Left_Tab ||
+                            ks == UK_Prior)) {
           tabs_prev(&ts);
           activate_tab(&ts, ts.active);
           title_dirty = dirty = 1;
-        } else if (ctrl && ks >= XK_1 && ks <= XK_9) {
-          int idx = (int)(ks - XK_1);
+        } else if (ctrl && ks >= UK_1 && ks <= UK_9) {
+          int idx = (int)(ks - UK_1);
           if (idx < ts.n) {
             activate_tab(&ts, idx);
             title_dirty = dirty = 1;
           }
         } else if (t->tm.open) {
           // Menú de temas abierto: captura la navegación
-          if (ks == XK_Escape || ks == XK_t || ks == XK_T) {
+          if (ks == UK_Escape || ks == UK_t) {
             t->tm.open = 0;
             dirty = 1;
-          } else if (ks == XK_Return || ks == XK_KP_Enter || ks == XK_space) {
+          } else if (ks == UK_Return || ks == UK_KP_Enter || ks == UK_space) {
             thememenu_apply(&t->tm, s, t->tm.sel);
             dirty = 1;
-          } else if (ks == XK_Right || ks == XK_Tab) {
+          } else if (ks == UK_Right || ks == UK_Tab) {
             dirty |= thememenu_move(&t->tm, 1, 0);
-          } else if (ks == XK_Left || ks == XK_ISO_Left_Tab) {
+          } else if (ks == UK_Left || ks == UK_ISO_Left_Tab) {
             dirty |= thememenu_move(&t->tm, -1, 0);
-          } else if (ks == XK_Down) {
+          } else if (ks == UK_Down) {
             dirty |= thememenu_move(&t->tm, 0, 1);
-          } else if (ks == XK_Up) {
+          } else if (ks == UK_Up) {
             dirty |= thememenu_move(&t->tm, 0, -1);
-          } else if (ks == XK_Home) {
+          } else if (ks == UK_Home) {
             t->tm.sel = 0;
             dirty = 1;
-          } else if (ks == XK_End) {
+          } else if (ks == UK_End) {
             t->tm.sel = thememenu_count(&t->tm) - 1;
             dirty = 1;
-          } else if (ks == XK_q) {
+          } else if (ks == UK_q) {
             running = 0;
           }
-        } else if (ks == XK_t || ks == XK_T) {
+        } else if (ks == UK_t) {
           t->overview = 0;
           thememenu_open(&t->tm, s);
           dirty = 1;
-        } else if (ks == XK_Tab) {
+        } else if (ks == UK_Tab) {
           t->overview = !t->overview;
           if (t->overview)
             s->transition_type = TRANS_NONE;
           dirty = 1;
         } else if (t->overview) {
-          if (ks == XK_Escape) {
+          if (ks == UK_Escape) {
             t->overview = 0;
             s->transition_type = TRANS_NONE;
             dirty = 1;
-          } else if (ks == XK_Right || ks == XK_Down) {
+          } else if (ks == UK_Right || ks == UK_Down) {
             if (t->current < n_slides - 1) {
               t->current++;
               dirty = 1;
             }
-          } else if (ks == XK_Left || ks == XK_Up) {
+          } else if (ks == UK_Left || ks == UK_Up) {
             if (t->current > 0) {
               t->current--;
               dirty = 1;
             }
-          } else if (ks == XK_Home) {
+          } else if (ks == UK_Home) {
             t->current = 0;
             dirty = 1;
-          } else if (ks == XK_End) {
+          } else if (ks == UK_End) {
             t->current = n_slides - 1;
             dirty = 1;
-          } else if (ks == XK_Return || ks == XK_space) {
+          } else if (ks == UK_Return || ks == UK_space) {
             t->overview = 0;
             s->transition_type = TRANS_NONE;
             t->slide_start_time = get_time_ms();
             dirty = 1;
           }
-        } else if ((ks == XK_plus || ks == XK_equal || ks == XK_KP_Add) && ctrl) {
+        } else if ((ks == UK_plus || ks == UK_equal || ks == UK_KP_Add) && ctrl) {
           t->zoom *= 1.2;
           if (t->zoom > 5.0)
             t->zoom = 5.0;
           dirty = 1;
-        } else if ((ks == XK_minus || ks == XK_underscore ||
-                    ks == XK_KP_Subtract) && ctrl) {
+        } else if ((ks == UK_minus || ks == UK_underscore ||
+                    ks == UK_KP_Subtract) && ctrl) {
           t->zoom /= 1.2;
           if (t->zoom < 0.3)
             t->zoom = 0.3;
           dirty = 1;
-        } else if (ks == XK_0 && ctrl) {
+        } else if (ks == UK_0 && ctrl) {
           t->zoom = 1.0;
           dirty = 1;
-        } else if (ks == XK_q || ks == XK_Escape)
+        } else if (ks == UK_q || ks == UK_Escape)
           running = 0;
-        else if (ks == XK_Right || ks == XK_Return || ks == XK_space ||
-                 ks == XK_Next) {
+        else if (ks == UK_Right || ks == UK_Return || ks == UK_space ||
+                 ks == UK_Next) {
           go_next(t, s, n_slides);
           dirty = 1;
-        } else if (ks == XK_Left || ks == XK_BackSpace || ks == XK_Prior) {
+        } else if (ks == UK_Left || ks == UK_BackSpace || ks == UK_Prior) {
           go_prev(t, s);
           dirty = 1;
-        } else if (ks == XK_Home) {
+        } else if (ks == UK_Home) {
           s->transition_from = t->current;
           s->transition_type = s->slides[0].transition;
           t->current = 0;
           dirty = 1;
           t->slide_start_time = get_time_ms();
-        } else if (ks == XK_End) {
+        } else if (ks == UK_End) {
           s->transition_from = t->current;
           s->transition_type = s->slides[n_slides - 1].transition;
           t->current = n_slides - 1;
           dirty = 1;
           t->slide_start_time = get_time_ms();
-        } else if (ks == XK_n || ks == XK_N) {
+        } else if (ks == UK_p) {
+          if (!pw.open)
+            presenter_open(&pw);
+          else
+            presenter_close(&pw);
+        } else if (ks == UK_r && pw.open) {
+          pw.start = get_time_ms();
+          pw.dirty = 1;
+        } else if (ks == UK_n) {
           s->hide_num = !s->hide_num;
           dirty = 1;
-        } else if (ks == XK_f || ks == XK_F11) {
-          XEvent fev = {0};
-          fev.type = ClientMessage;
-          fev.xclient.window = win;
-          fev.xclient.message_type = wm_state;
-          fev.xclient.format = 32;
-          fev.xclient.data.l[0] = fullscreen ? 0 : 1;
-          fev.xclient.data.l[1] = (long)fs_atom;
-          XSendEvent(disp, RootWindow(disp, scr), False,
-                     SubstructureNotifyMask | SubstructureRedirectMask, &fev);
+        } else if (ks == UK_f || ks == UK_F11) {
           fullscreen = !fullscreen;
+          plat->fullscreen(fullscreen);
           dirty = 1;
         }
       }
 
-      if (ev.type == ButtonPress && mode == MODE_PICKER) {
+      if (ev.type == UI_BUTTON && mode == MODE_PICKER) {
         FPResult r = FP_NONE;
-        int b = ev.xbutton.button;
-        if (b == Button1) {
+        int b = ev.button;
+        if (b == UB_LEFT) {
           double now = get_time_ms();
           int dbl = (now - last_click_time < DOUBLE_CLICK_MS &&
-                     abs(ev.xbutton.x - last_click_x) < 5 &&
-                     abs(ev.xbutton.y - last_click_y) < 5);
+                     abs(ev.x - last_click_x) < 5 &&
+                     abs(ev.y - last_click_y) < 5);
           last_click_time = dbl ? 0 : now;
-          last_click_x = ev.xbutton.x;
-          last_click_y = ev.xbutton.y;
-          r = fp_click(&fp, ev.xbutton.x, ev.xbutton.y, dbl);
-        } else if (b == Button4) r = fp_scroll(&fp, -3);
-        else if (b == Button5) r = fp_scroll(&fp, 3);
+          last_click_x = ev.x;
+          last_click_y = ev.y;
+          r = fp_click(&fp, ev.x, ev.y, dbl);
+        } else if (b == UB_WHEEL_UP) r = fp_scroll(&fp, -3);
+        else if (b == UB_WHEEL_DOWN) r = fp_scroll(&fp, 3);
         if (r == FP_REDRAW)
           dirty = 1;
         else if (r == FP_CHOSEN) {
@@ -720,10 +797,10 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
           }
           title_dirty = dirty = 1;
         }
-      } else if (ev.type == ButtonPress && t) {
-        int bx = ev.xbutton.x, by = ev.xbutton.y;
+      } else if (ev.type == UI_BUTTON && t) {
+        int bx = ev.x, by = ev.y;
         if (by < bar_h) {
-          if (ev.xbutton.button == Button1) {
+          if (ev.button == UB_LEFT) {
             TabHit h = tabs_hit_test(&ts, win_w, bar_h, bx, by);
             if (h.kind == TAB_HIT_TAB) {
               activate_tab(&ts, h.index);
@@ -750,16 +827,16 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
             title_dirty = dirty = 1;
           }
         } else if (t->tm.open) {
-          int b = ev.xbutton.button;
-          if (b == Button1) {
+          int b = ev.button;
+          if (b == UB_LEFT) {
             int idx = thememenu_hit(&t->tm, win_w, view_h, bx, by - bar_h);
             if (idx >= 0)
               thememenu_apply(&t->tm, s, idx);
-          } else if (b == Button3) {
+          } else if (b == UB_RIGHT) {
             t->tm.open = 0;
-          } else if (b == Button4) {
+          } else if (b == UB_WHEEL_UP) {
             thememenu_move(&t->tm, 0, -1);
-          } else if (b == Button5) {
+          } else if (b == UB_WHEEL_DOWN) {
             thememenu_move(&t->tm, 0, 1);
           }
           dirty = 1;
@@ -783,47 +860,35 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
           t->overview = 0;
           s->transition_type = TRANS_NONE;
           dirty = 1;
-        } else if (ev.xbutton.button == Button1 && links_hit(bx, by)) {
+        } else if (ev.button == UB_LEFT && links_hit(bx, by)) {
           open_url(links_hit(bx, by));
-        } else if (ev.xbutton.button == Button1 ||
-                   ev.xbutton.button == Button4) {
+        } else if (ev.button == UB_LEFT ||
+                   ev.button == UB_WHEEL_UP) {
           go_prev(t, s);
           dirty = 1;
-        } else if (ev.xbutton.button == Button3 ||
-                   ev.xbutton.button == Button5) {
+        } else if (ev.button == UB_RIGHT ||
+                   ev.button == UB_WHEEL_DOWN) {
           go_next(t, s, n_slides);
           dirty = 1;
         }
       }
-      if (ev.type == ConfigureNotify) {
-        int nw = ev.xconfigure.width, nh = ev.xconfigure.height;
-        if (nw != win_w || nh != win_h) {
-          win_w = nw;
-          win_h = nh;
-          cairo_destroy(cr);
-          cairo_destroy(cr_flip);
-          cairo_surface_destroy(sfc_back);
-          cairo_surface_destroy(sfc_screen);
-          cairo_xlib_surface_set_size(sfc_screen, win_w, win_h);
-          sfc_screen = cairo_xlib_surface_create(
-              disp, win, DefaultVisual(disp, scr), win_w, win_h);
-          sfc_back = cairo_surface_create_similar(
-              sfc_screen, CAIRO_CONTENT_COLOR, win_w, win_h);
-          cr = cairo_create(sfc_back);
-          cr_flip = cairo_create(sfc_screen);
-          dirty = 1;
-        }
-      }
-      if (ev.type == MotionNotify) {
-        mouse_x = ev.xmotion.x;
-        mouse_y = ev.xmotion.y;
-      }
-      if (ev.type == Expose) {
+      if (ev.type == UI_RESIZE && (ev.w != win_w || ev.h != win_h)) {
+        win_w = ev.w;
+        win_h = ev.h;
         dirty = 1;
       }
-      if (ev.type == ClientMessage)
-        if ((Atom)ev.xclient.data.l[0] == wm_delete)
-          running = 0;
+      if (ev.type == UI_MOTION) {
+        mouse_x = ev.x;
+        mouse_y = ev.y;
+      }
+      if (ev.type == UI_FULLSCREEN && ev.on != fullscreen) {
+        fullscreen = ev.on;
+        dirty = 1;
+      }
+      if (ev.type == UI_EXPOSE)
+        dirty = 1;
+      if (ev.type == UI_CLOSE)
+        running = 0;
     }
 
     if (quit_signal)
@@ -838,8 +903,14 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
       while ((client = remote_accept(&remote, &rc)) >= 0) {
         const char *err = NULL;
         Tab *rt = tabs_active(&ts);
+        int view_h = win_h - (!fullscreen && ts.n >= 2 ? TAB_BAR_H : 0);
         if (rc.kind == RC_INVALID) {
           err = rc.error;
+        } else if (rc.kind == RC_PREVIEW) {
+          err = rt ? remote_preview(client, rt->s, &rc, win_w, view_h)
+                   : "no hay ninguna presentación abierta";
+          if (!err)
+            continue;
         } else if (rc.kind == RC_OPEN) {
           err = open_in_tab(&ts, rc.path, configure);
           if (!err) {
@@ -859,8 +930,9 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
         }
         if (rc.kind != RC_STATUS && !err)
           title_dirty = dirty = 1;
+        view_h = win_h - (!fullscreen && ts.n >= 2 ? TAB_BAR_H : 0); // open añade pestaña
         static char reply[24 * 1024];
-        remote_status_json(&ts, mode, &remote, err, reply, sizeof(reply));
+        remote_status_json(&ts, mode, &remote, win_w, view_h, err, reply, sizeof(reply));
         remote_reply(client, reply);
       }
     }
@@ -869,11 +941,11 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
     if (title_dirty) {
       Tab *at = tabs_active(&ts);
       if (mode == MODE_FILES)
-        set_title(disp, win, fg.dir);
+        set_title(WIN_MAIN, fg.dir);
       else if (mode == MODE_PICKER || !at)
-        set_title(disp, win, "Abrir archivo");
+        set_title(WIN_MAIN, "Abrir archivo");
       else
-        set_title(disp, win, base_name(at->s->filepath));
+        set_title(WIN_MAIN, base_name(at->s->filepath));
       title_dirty = 0;
     }
 
@@ -930,7 +1002,11 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
       dirty = 1;
     was_animating = animating;
 
-    if (dirty) {
+    pw.dirty |= dirty; // aunque la principal esté tapada y no se dibuje
+    cairo_t *cr = dirty ? plat->begin(WIN_MAIN) : NULL;
+    if (dirty && !cr && wait_ms <= 0)
+      wait_ms = RELOAD_CHECK_MS; // la plataforma avisa cuando admita otro
+    if (cr) {
       links_clear();
       if (mode == MODE_FILES) {
         fg_render(&fg, cr, win_w, win_h, tab_is_open, &ts);
@@ -996,7 +1072,7 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
             cairo_scale(cr, scl, scl);
             cairo_rectangle(cr, 0, 0, win_w, view_h);
             cairo_clip(cr);
-            slider_render(s, i, cr, win_w, view_h, 0.0);
+            slider_render_static(s, i, cr, win_w, view_h);
             cairo_restore(cr);
 
             cairo_rectangle(cr, cx + 2, cy + 2, tw - 4, cell_h - 4);
@@ -1038,48 +1114,43 @@ int backend_run(Slider **initial, int n_initial, void (*configure)(Slider *)) {
           tabs_render_bar(&ts, cr, win_w, bar_h);
       }
 
-      cairo_set_source_surface(cr_flip, sfc_back, 0, 0);
-      cairo_paint(cr_flip);
-      XFlush(disp);
+      plat->end(WIN_MAIN);
       dirty = 0;
+    }
+
+    // Presentador: con cada cambio y una vez por segundo (cronómetro). Las
+    // miniaturas se guardan, así que repetirlo es barato.
+    if (pw.open) {
+      double run = get_time_ms() - pw.start;
+      if ((pw.dirty && !animating) || (long)(run / 1000.0) != pw.last_sec)
+        presenter_draw(&pw, mode == MODE_PRESENTER ? t : NULL, win_w,
+                       win_h - (!fullscreen && ts.n >= 2 ? TAB_BAR_H : 0));
+      double left = 1000.0 - (double)((long)run % 1000);
+      if (left < wait_ms)
+        wait_ms = left;
     }
 
     // Cursor de mano sobre los enlaces
     if ((links_hit(mouse_x, mouse_y) != NULL) != hand) {
       hand = !hand;
-      if (hand)
-        XDefineCursor(disp, win, hand_cursor);
-      else
-        XUndefineCursor(disp, win);
-      XFlush(disp);
+      plat->cursor_hand(hand);
     }
 
-    if (animating)
-      usleep(16000);
-    else if (!XPending(disp)) {
-      // En reposo se duerme hasta el próximo evento o la próxima tarea
-      struct pollfd pfd[2] = {{.fd = ConnectionNumber(disp), .events = POLLIN},
-                              {.fd = remote.fd, .events = POLLIN}};
-      poll(pfd, remote.fd >= 0 ? 2 : 1, wait_ms > 0 ? (int)wait_ms + 1 : 0);
-    }
+    // En reposo se duerme hasta el próximo evento o la próxima tarea
+    if (animating && !dirty && wait_ms > FRAME_MS)
+      wait_ms = FRAME_MS;
+    plat->wait(remote.fd, wait_ms > 0 ? (int)wait_ms + 1 : 0);
   }
 
+  presenter_close(&pw);
   remote_close(&remote);
   if (fp_ready)
     fp_free(&fp);
   if (fg_ready)
     fg_free(&fg);
   tabs_free(&ts);
-  cairo_destroy(cr);
-  cairo_destroy(cr_flip);
-  cairo_surface_destroy(sfc_back);
-  cairo_surface_destroy(sfc_screen);
-  if (xic)
-    XDestroyIC(xic);
-  if (xim)
-    XCloseIM(xim);
-  XFreeCursor(disp, hand_cursor);
-  XCloseDisplay(disp);
+  plat->win_close(WIN_MAIN);
+  plat->close();
 
-  return exit_code;
+  return 0;
 }

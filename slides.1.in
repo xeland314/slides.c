@@ -37,6 +37,13 @@ Theme menu: a grid with the current slide rendered in every palette. Arrows move
 Enter or click applies, Esc or T closes. If the presentation was opened with custom
 colors (frontmatter or CLI), that base theme is listed first as "personalizado".
 .TP
+.B P
+Presenter window (Linux/BSD only): notes, current and next slide, timer and clock. It also accepts
+the navigation keys. Esc or P closes it.
+.TP
+.B R
+Reset the presenter timer.
+.TP
 .B Left click on a link
 Open a Markdown link (http, https or mailto) with the default application.
 .TP
@@ -59,6 +66,13 @@ Scale the font size (e.g. 1.2).
 .BR \-\-transition\-ms " \fIms\fR"
 Transition duration in milliseconds, from 0 (instant cut) to 10000. Default: 300.
 Overrides the \fBtransition-ms\fR frontmatter key.
+.TP
+.BR \-\-presenter
+Open the presenter window at startup (Linux/BSD only).
+.TP
+.BR \-\-backend " " \fIname\fR
+Window system: \fBauto\fR (default; Wayland in a Wayland session, otherwise X11),
+\fBwayland\fR or \fBx11\fR.
 .TP
 .BR \-\-remote
 Listen on a local Unix socket for remote control commands (next, prev,
@@ -156,8 +170,15 @@ Fenced code blocks with language identifier (e.g. ```c) are syntax-highlighted.
 .RS
 ![alt text](image.png)
 .RE
-Local and remote images are supported. Animated GIF images play during
+Paths are relative to the Markdown file, then to the current directory. Animated GIF images play during
 presentations and are rendered as static frames in exports.
+.SS Cover and end slides
+.RS
+<!\-\- slide\-type: cover \-\->
+.RE
+A designed title slide with the optional fields \fBcategoria:\fR, \fBicono:\fR and
+\fBhandle:\fR. With \fBend\fR, a closing slide with \fBdescripcion:\fR, \fBbotones:\fR
+and \fBhandle:\fR.
 .SS Lists
 Unordered lists use \-, \*, or \+. Ordered lists use numbers followed by a dot.
 .SS Tables

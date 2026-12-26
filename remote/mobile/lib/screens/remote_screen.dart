@@ -7,6 +7,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../api.dart';
 import '../main.dart';
 import '../models.dart';
+import '../preview.dart';
 import '../session.dart';
 import 'connect_screen.dart';
 import 'presentations_screen.dart';
@@ -23,6 +24,7 @@ class RemoteScreen extends StatefulWidget {
 class _RemoteScreenState extends State<RemoteScreen>
     with WidgetsBindingObserver {
   late final RemoteApi _api;
+  late final PreviewCache _previews;
   StreamSubscription<SlidesStatus>? _events;
   SlidesStatus _st = SlidesStatus.offline;
   bool _connected = false; // hay respuesta del servidor
@@ -34,6 +36,7 @@ class _RemoteScreenState extends State<RemoteScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _api = RemoteApi(widget.session.baseUrl, token: widget.session.token);
+    _previews = PreviewCache((slide, rev) => _api.preview(slide, 720, rev));
     WakelockPlus.enable();
     _listen();
   }
@@ -127,6 +130,7 @@ class _RemoteScreenState extends State<RemoteScreen>
         name: _st.name,
         slide: optimistic,
         count: _st.count,
+        rev: _st.rev,
         tabs: _st.tabs,
         // título y notas llegan con la respuesta
         title: '',
@@ -346,6 +350,34 @@ class _RemoteScreenState extends State<RemoteScreen>
                   ),
                 ),
                 const SizedBox(height: 22),
+                if (_st.rev != 0) ...[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: SlidePreview(
+                          cache: _previews,
+                          slide: _st.slide,
+                          rev: _st.rev,
+                          label: 'Ahora',
+                          active: true,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 2,
+                        child: SlidePreview(
+                          cache: _previews,
+                          slide: _st.isLast ? null : _st.slide + 1,
+                          rev: _st.rev,
+                          label: 'Siguiente',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+                ],
                 AnimatedSwitcher(
                   duration: const Duration(milliseconds: 180),
                   layoutBuilder: (cur, prev) => Stack(

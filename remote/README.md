@@ -1,6 +1,6 @@
 # Control remoto para C-Slides
 
-Controla `slides` desde el móvil: pasa diapositivas, salta a cualquiera, lee las
+Controla `slides` desde el móvil: pasa diapositivas, salta a cualquiera, mira la siguiente, lee las
 notas del presentador y cambia de presentación entre los `.md` de la carpeta
 abierta y sus subcarpetas.
 
@@ -113,12 +113,17 @@ Una línea por conexión; la respuesta es una línea JSON con el estado actual
 (o `"ok":false` y `"error"`):
 
 ```
-status | next | prev | first | last | goto N | open /ruta/absoluta.md
+status | next | prev | first | last | goto N | open /ruta/absoluta.md | preview N ANCHO
 ```
 
 ```bash
 echo next | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/c-slides.sock
 ```
+
+`preview` no cambia nada: devuelve la diapositiva `N` (desde 0) de la presentación activa
+como `{"ok":true,"slide":N,"rev":R,"jpg":"<base64>"}`, con un ancho de 80 a 1280 px. El
+`rev` del estado cambia con la presentación, su recarga, el tema o el tamaño de la ventana:
+mientras sea el mismo, las miniaturas guardadas siguen valiendo.
 
 ## API HTTP
 
@@ -131,6 +136,7 @@ Todas salvo `info` y `pair` piden `Authorization: Bearer <token>`.
 | POST | `/api/unpair` | olvida este dispositivo |
 | GET | `/api/status` | estado (rutas relativas a la carpeta raíz) |
 | GET | `/api/events` | Server-Sent Events con el estado cada vez que cambia |
+| GET | `/api/preview` | `?slide=N&width=W` → miniatura `image/jpeg`; su `rev`, en la cabecera `X-Slides-Rev` |
 | POST | `/api/command` | `{"action":"next\|prev\|first\|last\|goto","slide":N}` |
 | GET | `/api/presentations` | `.md` de la carpeta y subcarpetas (`?refresh=1` reindexa) |
 | POST | `/api/open` | `{"path":"sub/charla.md"}` |
@@ -148,6 +154,8 @@ flutter build apk --release     # APK en build/app/outputs/flutter-apk/
 
 - Botones grandes de anterior/siguiente, o desliza sobre la pantalla.
 - **Ir a…** muestra una cuadrícula con todas las diapositivas.
+- Miniaturas de la diapositiva actual y la siguiente. Necesitan `slides` y
+  `slides-remote` de la misma versión que la app; con unos anteriores no aparecen.
 - Las notas `<!-- notes: ... -->` de cada diapositiva aparecen en el móvil.
 - La pantalla no se apaga mientras el mando está abierto.
 - El estado llega en vivo: si avanzas con el teclado del ordenador, el móvil
@@ -163,6 +171,6 @@ cd remote/mobile && flutter test
 
 ## Limitaciones
 
-- Solo Linux/BSD (backend X11): en Windows `--remote` avisa y no hace nada.
+- Solo Linux/BSD (X11 o Wayland): en Windows `--remote` avisa y no hace nada.
 - Desde el móvil se controla la pestaña activa; abrir una presentación ya abierta
   cambia a su pestaña.

@@ -68,7 +68,7 @@ Feature requests are always welcome! When proposing a feature:
 ```bash
 # Ubuntu / Debian
 sudo apt update
-sudo apt install build-essential libcairo2-dev libpango1.0-dev libx11-dev python3
+sudo apt install build-essential libcairo2-dev libpango1.0-dev libx11-dev libwayland-dev wayland-protocols libxkbcommon-dev flex python3
 ```
 
 #### Windows (MSYS2 MinGW64)
@@ -129,7 +129,9 @@ src/
     export_*.c        PNG, JPG, PDF, GIF, and SVG exporter backends
   ui/
     backend_win32.c   Native Win32 double-buffering & GDI window handler
-    backend_x11.c     Native X11 window backend & adaptive frame rate manager
+    backend_unix.c    Linux/BSD event loop, shared by X11 and Wayland
+    platform_x11.c    Native X11 windows and input
+    platform_wayland.c  Native Wayland windows and input
     help.c            CLI manual page generator and usage details
     main.c            CLI parsing and application entry point
 ```
@@ -142,7 +144,7 @@ To ensure C-Slides remains lightweight, robust, and portable:
 
 1. **Language Standard & Compiler Warnings**:
    - Code must target standard C99/C11 and compile cleanly without warnings (`-Wall -Wextra -Wpedantic`).
-   - Maintain strict cross-platform compatibility across Win32 and X11/Linux.
+   - Maintain strict cross-platform compatibility across Win32, X11 and Wayland.
 
 2. **Memory Management**:
    - Always check dynamic allocations (`malloc`, `calloc`, `realloc`).

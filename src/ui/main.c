@@ -138,6 +138,14 @@ int main(int argc, char *argv[]) {
             if (i + 1 < argc) color_code_str = argv[++i];
         } else if (strcmp(argv[i], "--code-sym") == 0) {
             if (i + 1 < argc) color_code_sym = argv[++i];
+        } else if (strcmp(argv[i], "--presenter") == 0) {
+            backend_enable_presenter();
+        } else if (strcmp(argv[i], "--backend") == 0) {
+            const char *name = i + 1 < argc ? argv[++i] : "";
+            if (backend_select(name) != 0) {
+                fprintf(stderr, "Error: --backend no admite '%s' (auto, wayland o x11; en Windows solo auto)\n", name);
+                return 1;
+            }
         } else if (strcmp(argv[i], "--remote") == 0) {
             remote = 1;
         } else if (strcmp(argv[i], "--remote-socket") == 0) {

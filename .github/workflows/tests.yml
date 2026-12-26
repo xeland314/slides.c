@@ -1,0 +1,95 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: C y Python (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dependencias
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends flex libcairo2-dev \
+            libpango1.0-dev libx11-dev libwayland-dev wayland-protocols libxkbcommon-dev \
+            fonts-dejavu fonts-noto-color-emoji xvfb weston
+      - name: Compilar (los avisos son errores)
+        run: make -j"$(nproc)" CC="gcc -Werror"
+      - name: Tests
+        run: make test
+      - name: Compilar solo para X11 y solo para Wayland
+        run: |
+          make clean && make -j"$(nproc)" WAYLAND=0 CC="gcc -Werror"
+          make clean && make -j"$(nproc)" X11=0 CC="gcc -Werror"
+
+  windows:
+    name: Compilación (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: make flex mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf mingw-w64-x86_64-cairo mingw-w64-x86_64-pango
+      - name: Compilar
+        run: make -j"$(nproc)"
+      - name: Exportar una diapositiva
+        run: |
+          ./slides.exe --version
+          ./slides.exe examples/cover_end.md --export png --slide 1
+          test -s slide_2.png
+
+  go:
+    name: Puente (Go)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: remote/server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: remote/server/go.mod
+          cache-dependency-path: remote/server/go.sum
+      - name: Formato
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  flutter:
+    name: App móvil (Flutter)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: remote/mobile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.7
+          cache: true
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed lib test
+      - run: flutter analyze
+      - run: flutter test

@@ -41,6 +41,80 @@ static void rgba_to_argb(const unsigned char *src, unsigned char *dst, size_t pi
     }
 }
 
+/* Orientación EXIF (1-8) de un JPG: los móviles guardan la foto sin girar y la
+ * anotan ahí. Devuelve 1 (sin cambios) si no hay o el archivo no es válido. */
+static int exif_orientation(const char *path) {
+    unsigned char hd[4], buf[4096];
+    int result = 1;
+    FILE *f = fopen(path, "rb");
+    if (!f) return 1;
+    if (fread(hd, 1, 2, f) != 2 || hd[0] != 0xFF || hd[1] != 0xD8) goto done;
+    while (fread(hd, 1, 4, f) == 4 && hd[0] == 0xFF && hd[1] != 0xDA) {
+        int len = (hd[2] << 8 | hd[3]) - 2;
+        if (len < 0) break;
+        if (hd[1] != 0xE1) {
+            if (fseek(f, len, SEEK_CUR) != 0) break;
+            continue;
+        }
+        /* La orientación está en el primer directorio, al principio del bloque */
+        size_t n = fread(buf, 1, len < (int)sizeof(buf) ? (size_t)len : sizeof(buf), f);
+        if (n < 14 || memcmp(buf, "Exif\0\0", 6) != 0) {
+            if (fseek(f, len - (long)n, SEEK_CUR) != 0) break;
+            continue;
+        }
+        const unsigned char *t = buf + 6;
+        size_t tn = n - 6;
+        int le = t[0] == 'I';
+#define U16(o) (le ? t[o] | t[(o) + 1] << 8 : t[o] << 8 | t[(o) + 1])
+        size_t ifd = le ? (size_t)t[4] | (size_t)t[5] << 8 | (size_t)t[6] << 16 | (size_t)t[7] << 24
+                        : (size_t)t[7] | (size_t)t[6] << 8 | (size_t)t[5] << 16 | (size_t)t[4] << 24;
+        if (ifd > tn || tn - ifd < 2) break;
+        int entries = U16(ifd);
+        for (int i = 0; i < entries; i++) {
+            size_t e = ifd + 2 + (size_t)i * 12;
+            if (e + 12 > tn) break;
+            if (U16(e) == 0x0112) {
+                int v = U16(e + 8);
+                if (v >= 1 && v <= 8) result = v;
+                break;
+            }
+        }
+#undef U16
+        break;
+    }
+done:
+    fclose(f);
+    return result;
+}
+
+/* Gira o refleja los píxeles según la orientación EXIF. Libera data y devuelve
+ * el buffer nuevo; si no hay memoria, deja la imagen como estaba. */
+static unsigned char *apply_orientation(unsigned char *data, int *w, int *h, int o) {
+    int sw = *w, sh = *h, dw = o >= 5 ? sh : sw, dh = o >= 5 ? sw : sh;
+    uint32_t *dst = o > 1 ? malloc((size_t)sw * sh * 4) : NULL;
+    if (!dst) return data;
+    const uint32_t *src = (const uint32_t *)data;
+    for (int y = 0; y < sh; y++) {
+        for (int x = 0; x < sw; x++) {
+            int dx = x, dy = y;
+            switch (o) {
+            case 2: dx = sw - 1 - x; break;
+            case 3: dx = sw - 1 - x; dy = sh - 1 - y; break;
+            case 4: dy = sh - 1 - y; break;
+            case 5: dx = y;          dy = x; break;
+            case 6: dx = sh - 1 - y; dy = x; break;
+            case 7: dx = sh - 1 - y; dy = sw - 1 - x; break;
+            case 8: dx = y;          dy = sw - 1 - x; break;
+            }
+            dst[(size_t)dy * dw + dx] = *src++;
+        }
+    }
+    stbi_image_free(data);
+    *w = dw;
+    *h = dh;
+    return (unsigned char *)dst;
+}
+
 static cairo_surface_t *load_static(const char *path) {
     int w, h, c;
     unsigned char *data = stbi_load(path, &w, &h, &c, 4);
@@ -48,6 +122,7 @@ static cairo_surface_t *load_static(const char *path) {
         fprintf(stderr, "No se pudo cargar imagen: %s (%s)\n", path, stbi_failure_reason());
         return NULL;
     }
+    data = apply_orientation(data, &w, &h, exif_orientation(path));
     /* Se convierte en el sitio y la superficie se queda con el buffer de stb */
     rgba_to_argb(data, data, (size_t)w * h);
     cairo_surface_t *sf = cairo_image_surface_create_for_data(data, CAIRO_FORMAT_ARGB32, w, h, w * 4);

@@ -140,7 +140,7 @@ void thememenu_render(const ThemeMenu *m, Slider *s, int current, cairo_t *cr,
         cairo_clip(cr);
         cairo_set_source_rgb(cr, COLOR_R(th->bg), COLOR_G(th->bg), COLOR_B(th->bg));
         cairo_paint(cr);
-        slider_render(s, current, cr, w, h, 0.0);
+        slider_render_static(s, current, cr, w, h);
         cairo_restore(cr);
 
         cairo_rectangle(cr, ox - 2, oy - 2, tw + 4, tH + 4);
