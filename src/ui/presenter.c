@@ -47,8 +47,9 @@ static void label(cairo_t *cr, const char *font, const char *str, double x, doub
     g_object_unref(l);
 }
 
-/* Miniatura con su rótulo, centrada en la zona. idx fuera de rango = "Fin" */
-static void thumb(cairo_t *cr, Slider *s, int idx, const char *name, double x, double y,
+/* Miniatura con su rótulo, centrada en la zona. idx fuera de rango = "Fin";
+ * step < 0 = diapositiva completa */
+static void thumb(cairo_t *cr, Slider *s, int idx, int step, const char *name, double x, double y,
                   double w, double h, int view_w, int view_h, int active) {
     set_color(cr, 0.55, 0.55, 0.60);
     label(cr, "Sans Bold 10", name, x, y, 0);
@@ -63,7 +64,7 @@ static void thumb(cairo_t *cr, Slider *s, int idx, const char *name, double x, d
         cairo_scale(cr, k, k);
         cairo_rectangle(cr, 0, 0, view_w, view_h);
         cairo_clip(cr);
-        slider_render_static(s, idx, cr, view_w, view_h);
+        slider_render_step(s, idx, step, cr, view_w, view_h);
         cairo_restore(cr);
     } else {
         set_color(cr, 0.10, 0.10, 0.13);
@@ -123,8 +124,10 @@ static void render_body(cairo_t *cr, int w, int h, Slider *s, int current, int v
     double top = HEADER_H + PAD, area_h = h - top - FOOTER_H - PAD;
     double left_w = (w - 3 * PAD) * 0.45;
     double cur_h = (area_h - PAD) * 0.58, next_h = area_h - PAD - cur_h;
-    thumb(cr, s, current, "AHORA", PAD, top, left_w, cur_h, view_w, view_h, 1);
-    thumb(cr, s, current + 1, "SIGUIENTE", PAD, top + cur_h + PAD, left_w, next_h, view_w, view_h, 0);
+    int step = slider_step(s, current), more = step < slider_steps(s, current);
+    thumb(cr, s, current, step, "AHORA", PAD, top, left_w, cur_h, view_w, view_h, 1);
+    // Lo que saldrá al avanzar: otra parte de esta o la diapositiva siguiente
+    thumb(cr, s, more ? current : current + 1, more ? step + 1 : -1, "SIGUIENTE", PAD, top + cur_h + PAD, left_w, next_h, view_w, view_h, 0);
     double nx = 2 * PAD + left_w;
     notes(cr, current < s->n_slides ? s->slides[current].notes : NULL, nx, top, w - nx - PAD, area_h);
     set_color(cr, 0.40, 0.40, 0.45);
@@ -135,7 +138,8 @@ static void render_body(cairo_t *cr, int w, int h, Slider *s, int current, int v
 void presenter_render(PresenterView *v, cairo_t *cr, int w, int h, Slider *s, int current,
                       int view_w, int view_h, double elapsed_ms, const char *clock) {
     unsigned rev = s ? presenter_rev(s, view_w, view_h) : 0;
-    if (!v->body || v->rev != rev || v->current != current || v->w != w || v->h != h) {
+    int step = slider_step(s, current), steps = slider_steps(s, current);
+    if (!v->body || v->rev != rev || v->current != current || v->step != step || v->w != w || v->h != h) {
         presenter_free(v);
         v->body = cairo_surface_create_similar(cairo_get_target(cr), CAIRO_CONTENT_COLOR, w, h);
         cairo_t *c = cairo_create(v->body);
@@ -143,6 +147,7 @@ void presenter_render(PresenterView *v, cairo_t *cr, int w, int h, Slider *s, in
         cairo_destroy(c);
         v->rev = rev;
         v->current = current;
+        v->step = step;
         v->w = w;
         v->h = h;
     }
@@ -162,7 +167,12 @@ void presenter_render(PresenterView *v, cairo_t *cr, int w, int h, Slider *s, in
     set_color(cr, 0.93, 0.93, 0.95);
     if (s) {
         snprintf(buf, sizeof(buf), "%d / %d", current + 1, slider_get_count(s));
-        label(cr, "Sans Bold 20", buf, w / 2.0, 15, 1);
+        label(cr, "Sans Bold 20", buf, w / 2.0, steps ? 6 : 15, 1);
+        if (steps) {
+            snprintf(buf, sizeof(buf), "parte %d de %d", step + 1, steps + 1);
+            set_color(cr, 0.55, 0.55, 0.60);
+            label(cr, "Sans 10", buf, w / 2.0, 42, 1);
+        }
     }
     set_color(cr, 0.55, 0.55, 0.60);
     label(cr, "Sans 20", clock, w - PAD, 15, 2);

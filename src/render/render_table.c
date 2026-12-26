@@ -4,7 +4,7 @@
 #include <string.h>
 
 double render_table(cairo_t *cr, PangoLayout *lay_body,
-                    Slider *s, SlideLine *lines, int start, int count,
+                    Slider *s, SlideLine *lines, int start, int count, int shown,
                     double x, double y, double max_w) {
     if (count == 0) return 0.0;
     int max_cols = 0, header_row = -1;
@@ -45,7 +45,7 @@ double render_table(cairo_t *cr, PangoLayout *lay_body,
     double cur_y = y;
     int data_row = 0;
 
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; i < count && i < shown; i++) {
         SlideLine *sl = &lines[start + i];
         if (sl->type == LINE_TABLE_SEP) continue;
         if (sl->type != LINE_TABLE_ROW) continue;

@@ -9,13 +9,13 @@
 
 /* Dibuja la diapositiva para una vista de view_w x view_h, reducida a w x h.
  * Devuelve los píxeles RGB (malloc) o NULL. */
-static unsigned char *render_rgb(Slider *s, int index, int view_w, int view_h, int w, int h) {
+static unsigned char *render_rgb(Slider *s, int index, int step, int view_w, int view_h, int w, int h) {
     if (!s || index < 0 || index >= s->n_slides || w <= 0 || h <= 0) return NULL;
     cairo_surface_t *sfc = cairo_image_surface_create(CAIRO_FORMAT_RGB24, w, h);
     cairo_t *cr = cairo_create(sfc);
     if (view_w != w || view_h != h)
         cairo_scale(cr, (double)w / view_w, (double)h / view_h);
-    slider_render_static(s, index, cr, view_w, view_h);
+    slider_render_step(s, index, step, cr, view_w, view_h);
     cairo_surface_flush(sfc);
 
     unsigned char *data = cairo_image_surface_get_data(sfc);
@@ -38,7 +38,7 @@ static unsigned char *render_rgb(Slider *s, int index, int view_w, int view_h, i
 }
 
 int slider_export_jpg(Slider *s, int index, const char *path, int w, int h, int quality) {
-    unsigned char *rgb = render_rgb(s, index, w, h, w, h);
+    unsigned char *rgb = render_rgb(s, index, -1, w, h, w, h);
     if (!rgb) return -1;
     int ok = stbi_write_jpg(path, w, h, 3, rgb, quality);
     free(rgb);
@@ -68,11 +68,16 @@ static void buffer_write(void *ctx, void *data, int size) {
 
 size_t slider_preview_jpg(Slider *s, int index, int view_w, int view_h, int out_w,
                           int quality, unsigned char **out) {
+    return slider_preview_step_jpg(s, index, -1, view_w, view_h, out_w, quality, out);
+}
+
+size_t slider_preview_step_jpg(Slider *s, int index, int step, int view_w, int view_h, int out_w,
+                               int quality, unsigned char **out) {
     *out = NULL;
     if (view_w <= 0 || view_h <= 0 || out_w <= 0) return 0;
     int out_h = (int)((double)out_w * view_h / view_w + 0.5);
     if (out_h < 1) out_h = 1;
-    unsigned char *rgb = render_rgb(s, index, view_w, view_h, out_w, out_h);
+    unsigned char *rgb = render_rgb(s, index, step, view_w, view_h, out_w, out_h);
     if (!rgb) return 0;
     Buffer b = {0};
     int ok = stbi_write_jpg_to_func(buffer_write, &b, out_w, out_h, 3, rgb, quality);

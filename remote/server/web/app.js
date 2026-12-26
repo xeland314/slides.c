@@ -1,7 +1,7 @@
 'use strict';
 
 const $ = (id) => document.getElementById(id);
-const OFFLINE = { running: false, file: '', slide: 0, count: 0, rev: 0, title: '', notes: '', root: '' };
+const OFFLINE = { running: false, file: '', slide: 0, count: 0, step: 0, steps: 0, rev: 0, title: '', notes: '', root: '' };
 
 let token = localStorage.getItem('token');
 let st = OFFLINE;
@@ -174,11 +174,19 @@ function send(path, body, own = session) {
 
 function command(action, slide) {
   if (!hasDeck()) return;
+  // Con <!-- pause -->, avanzar y retroceder pasan antes por las partes
+  if ((action === 'next' && st.step < st.steps) || (action === 'prev' && st.step > 0)) {
+    st = { ...st, step: st.step + (action === 'next' ? 1 : -1) };
+    send('/api/command', { action }).catch((err) => flash(err.message));
+    return render();
+  }
   const last = st.count - 1;
   const target = Math.max(0, Math.min(last,
     { next: st.slide + 1, prev: st.slide - 1, first: 0, last }[action] ?? slide));
-  if (target === st.slide) return;
-  st = { ...st, slide: target, title: '', notes: null }; // las notas llegan con la respuesta
+  // Sin moverse, solo first y goto cambian algo: vuelven a la primera parte
+  if (target === st.slide && !(st.step && (action === 'first' || action === 'goto'))) return;
+  // Las partes y las notas llegan con la respuesta
+  st = { ...st, slide: target, step: 0, steps: target === st.slide ? st.steps : 0, title: '', notes: null };
   const body = action === 'goto' ? { action, slide: target } : { action };
   send('/api/command', body).catch((err) => flash(err.message));
   render();
@@ -196,13 +204,14 @@ function clearShots() {
   shots.clear();
 }
 
-function shot(slide, rev, width) {
-  const key = `${rev}/${slide}/${width}`;
+// step null = diapositiva completa
+function shot(slide, step, rev, width) {
+  const key = `${rev}/${slide}/${step}/${width}`;
   let p = shots.get(key);
   if (p) {
     shots.delete(key); // vuelve al final: se borra antes la menos usada
   } else {
-    p = request(`/api/preview?slide=${slide}&width=${width}`).then(async (r) => {
+    p = request(`/api/preview?slide=${slide}&width=${width}` + (step === null ? '' : `&step=${step}`)).then(async (r) => {
       if (r.headers.get('X-Slides-Rev') !== String(rev)) throw new ApiError(0, 'La presentación cambió');
       return URL.createObjectURL(await r.blob());
     });
@@ -217,9 +226,9 @@ function shot(slide, rev, width) {
   return p;
 }
 
-function showShot(which, slide, width) {
+function showShot(which, slide, step, width) {
   const img = $('img-' + which), alt = $('alt-' + which);
-  const want = hasDeck() && st.rev && slide < st.count ? `${st.rev}/${slide}` : '';
+  const want = hasDeck() && st.rev && slide < st.count ? `${st.rev}/${slide}/${step}` : '';
   alt.textContent = want || !hasDeck() ? ''
     : slide >= st.count ? 'Fin de la presentación' : 'Actualiza slides para ver las miniaturas';
   if (!want) {
@@ -229,7 +238,7 @@ function showShot(which, slide, width) {
   }
   if (img.dataset.want === want) return;
   img.dataset.want = want;
-  shot(slide, st.rev, width).then((url) => {
+  shot(slide, step, st.rev, width).then((url) => {
     if (img.dataset.want !== want) return;
     img.src = url;
     img.alt = 'Diapositiva ' + (slide + 1);
@@ -247,6 +256,7 @@ function render() {
   $('state').textContent = st.running ? 'Conectado' : connected ? 'Esperando a slides' : 'Sin conexión';
   $('state').className = st.running ? 'ok' : connected ? 'wait' : '';
   $('position').textContent = deck ? `${st.slide + 1} / ${st.count}` : '–';
+  $('part').textContent = deck && st.steps ? `parte ${st.step + 1} de ${st.steps + 1}` : '';
   $('file').textContent = st.file;
   document.title = deck ? `${st.slide + 1}/${st.count} · ${st.name}` : 'C-Slides · Presentador';
 
@@ -258,14 +268,18 @@ function render() {
 
   for (const b of document.querySelectorAll('[data-cmd]')) {
     const back = b.dataset.cmd === 'first' || b.dataset.cmd === 'prev';
-    b.disabled = !deck || (back ? st.slide <= 0 : st.slide >= st.count - 1);
+    b.disabled = !deck || (back ? st.slide <= 0 && !st.step
+      : st.slide >= st.count - 1 && (b.dataset.cmd === 'last' || st.step >= st.steps));
   }
   $('open').disabled = !st.running;
   $('goto').disabled = !deck;
   $('goto').max = st.count;
 
-  showShot('now', st.slide, 1280);
-  showShot('next', st.slide + 1, 720);
+  // Siguiente: lo que saldrá al avanzar, sea otra parte u otra diapositiva
+  const part = (n) => (n < st.steps ? n : null);
+  const more = st.step < st.steps;
+  showShot('now', st.slide, part(st.step), 1280);
+  showShot('next', more ? st.slide : st.slide + 1, more ? part(st.step + 1) : null, 720);
 
   if (st.notes !== null) {
     const text = (st.notes || '').trim();

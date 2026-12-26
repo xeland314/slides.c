@@ -11,11 +11,14 @@
  *   next | prev | first | last
  *   goto N          → diapositiva N (0-index)
  *   open RUTA       → abre RUTA (.md/.markdown dentro de la carpeta raíz)
- *   preview N W     → JPG de la diapositiva N (0-index) con W px de ancho, en
- *                     base64: {"ok":true,"slide":N,"rev":R,"jpg":"..."}
+ *   preview N W [P] → JPG de la diapositiva N (0-index) con W px de ancho, en
+ *                     base64; completa o, con P, tras P pausas: {"ok":true,"slide":N,"rev":R,"jpg":"..."}
  *
  * `rev` cambia cuando cambia el aspecto de la presentación (archivo, recarga,
  * tema...): sirve para saber si una miniatura guardada sigue siendo válida.
+ *
+ * En una diapositiva con <!-- pause -->, next y prev pasan antes por sus partes:
+ * el estado da `step` (pausas ya pasadas) y `steps` (pausas en total).
  *
  * Toda respuesta es una sola línea JSON: {"ok":true,...} o {"ok":false,"error":"..."}.
  * Solo existe en POSIX; en Windows remote_open() siempre falla. */
@@ -39,6 +42,7 @@ typedef struct {
     RemoteCmdKind kind;
     int  arg;                 /* RC_GOTO, RC_PREVIEW: diapositiva */
     int  width;               /* RC_PREVIEW: ancho en px, ya limitado */
+    int  step;                /* RC_PREVIEW: pausas ya pasadas; -1 = completa */
     char path[PATH_MAX];      /* RC_OPEN: ruta real ya validada */
     const char *error;        /* RC_INVALID: motivo */
 } RemoteCmd;

@@ -5,22 +5,26 @@ import 'package:flutter/material.dart';
 
 import 'main.dart';
 
-typedef PreviewLoader = Future<Uint8List> Function(int slide, int rev);
+typedef PreviewLoader = Future<Uint8List> Function(
+  int slide,
+  int rev,
+  int? step,
+);
 
-/// Miniaturas ya descargadas, por diapositiva y versión (`rev`). Guarda las
+/// Miniaturas ya descargadas, por diapositiva, versión (`rev`) y parte. Guarda las
 /// últimas [capacity] y no repite una descarga en curso.
 class PreviewCache {
   final PreviewLoader _load;
   final int capacity;
-  final _items = <(int, int), Future<Uint8List>>{}; // en orden de uso
+  final _items = <(int, int, int?), Future<Uint8List>>{}; // en orden de uso
 
   PreviewCache(this._load, {this.capacity = 24});
 
-  Future<Uint8List> get(int slide, int rev) {
-    final key = (slide, rev);
+  Future<Uint8List> get(int slide, int rev, [int? step]) {
+    final key = (slide, rev, step);
     final hit = _items.remove(key);
     if (hit != null) return _items[key] = hit; // pasa a ser la más reciente
-    final f = _load(slide, rev);
+    final f = _load(slide, rev, step);
     _items[key] = f;
     // Un fallo no se guarda: se reintenta la próxima vez que haga falta
     f.then<void>(
@@ -39,6 +43,9 @@ class PreviewCache {
 class SlidePreview extends StatefulWidget {
   final PreviewCache cache;
   final int? slide;
+
+  /// Pausas ya pasadas; null = diapositiva completa.
+  final int? step;
   final int rev;
   final String label;
   final bool active;
@@ -46,6 +53,7 @@ class SlidePreview extends StatefulWidget {
     super.key,
     required this.cache,
     required this.slide,
+    this.step,
     required this.rev,
     required this.label,
     this.active = false,
@@ -68,18 +76,26 @@ class _SlidePreviewState extends State<SlidePreview> {
   @override
   void didUpdateWidget(SlidePreview old) {
     super.didUpdateWidget(old);
-    if (old.slide != widget.slide || old.rev != widget.rev) _fetch();
+    if (old.slide != widget.slide ||
+        old.rev != widget.rev ||
+        old.step != widget.step) {
+      _fetch();
+    }
   }
 
   Future<void> _fetch() async {
-    final slide = widget.slide, rev = widget.rev;
+    final slide = widget.slide, rev = widget.rev, step = widget.step;
     if (slide == null) {
       _bytes = null;
       return;
     }
-    bool stale() => !mounted || widget.slide != slide || widget.rev != rev;
+    bool stale() =>
+        !mounted ||
+        widget.slide != slide ||
+        widget.rev != rev ||
+        widget.step != step;
     try {
-      final b = await widget.cache.get(slide, rev);
+      final b = await widget.cache.get(slide, rev, step);
       if (stale()) return;
       setState(() {
         _bytes = b;

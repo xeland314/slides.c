@@ -36,7 +36,9 @@ class _RemoteScreenState extends State<RemoteScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _api = RemoteApi(widget.session.baseUrl, token: widget.session.token);
-    _previews = PreviewCache((slide, rev) => _api.preview(slide, 720, rev));
+    _previews = PreviewCache(
+      (slide, rev, step) => _api.preview(slide, 720, rev, step: step),
+    );
     WakelockPlus.enable();
     _listen();
   }
@@ -109,33 +111,14 @@ class _RemoteScreenState extends State<RemoteScreen>
   Future<void> _command(String action, {int? slide}) async {
     if (!_st.hasPresentation) return;
     // Respuesta inmediata en pantalla; el servidor confirma después
-    final optimistic = switch (action) {
-      'next' => _st.slide + 1,
-      'prev' => _st.slide - 1,
-      'first' => 0,
-      'last' => _st.count - 1,
-      _ => slide ?? _st.slide,
-    }.clamp(0, _st.count - 1);
-    if (optimistic == _st.slide && action != 'goto') {
+    final expected = _st.after(action, slide: slide);
+    if (expected == null && action != 'goto') {
       HapticFeedback.heavyImpact(); // tope: primera o última
       return;
     }
     HapticFeedback.selectionClick();
     setState(() {
-      _st = SlidesStatus(
-        running: true,
-        root: _st.root,
-        mode: 'presenter',
-        file: _st.file,
-        name: _st.name,
-        slide: optimistic,
-        count: _st.count,
-        rev: _st.rev,
-        tabs: _st.tabs,
-        // título y notas llegan con la respuesta
-        title: '',
-        notes: '',
-      );
+      _st = expected ?? _st;
       _inFlight++;
     });
     try {
@@ -334,6 +317,13 @@ class _RemoteScreenState extends State<RemoteScreen>
                       '/ ${_st.count}',
                       style: t.headlineSmall?.copyWith(color: kMuted),
                     ),
+                    if (_st.steps > 0) ...[
+                      const SizedBox(width: 14),
+                      Text(
+                        'parte ${_st.step + 1} de ${_st.steps + 1}',
+                        style: t.bodyMedium?.copyWith(color: kMuted),
+                      ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -359,6 +349,7 @@ class _RemoteScreenState extends State<RemoteScreen>
                         child: SlidePreview(
                           cache: _previews,
                           slide: _st.slide,
+                          step: _st.part(_st.step),
                           rev: _st.rev,
                           label: 'Ahora',
                           active: true,
@@ -369,7 +360,15 @@ class _RemoteScreenState extends State<RemoteScreen>
                         flex: 2,
                         child: SlidePreview(
                           cache: _previews,
-                          slide: _st.isLast ? null : _st.slide + 1,
+                          // Lo que saldrá al avanzar: otra parte u otra diapositiva
+                          slide: _st.step < _st.steps
+                              ? _st.slide
+                              : _st.isLast
+                              ? null
+                              : _st.slide + 1,
+                          step: _st.step < _st.steps
+                              ? _st.part(_st.step + 1)
+                              : null,
                           rev: _st.rev,
                           label: 'Siguiente',
                         ),
@@ -406,7 +405,7 @@ class _RemoteScreenState extends State<RemoteScreen>
               _SmallButton(
                 icon: Icons.first_page_rounded,
                 label: 'Inicio',
-                onTap: _st.isFirst ? null : () => _command('first'),
+                onTap: _st.canPrev ? () => _command('first') : null,
               ),
               const SizedBox(width: 10),
               _SmallButton(
@@ -435,7 +434,7 @@ class _RemoteScreenState extends State<RemoteScreen>
                     icon: Icons.arrow_back_rounded,
                     primary: false,
                     semantics: 'Diapositiva anterior',
-                    onTap: _st.isFirst ? null : () => _command('prev'),
+                    onTap: _st.canPrev ? () => _command('prev') : null,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -445,7 +444,7 @@ class _RemoteScreenState extends State<RemoteScreen>
                     icon: Icons.arrow_forward_rounded,
                     primary: true,
                     semantics: 'Diapositiva siguiente',
-                    onTap: _st.isLast ? null : () => _command('next'),
+                    onTap: _st.canNext ? () => _command('next') : null,
                   ),
                 ),
               ],

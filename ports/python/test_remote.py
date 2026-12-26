@@ -19,6 +19,7 @@ class RemoteCmd(ctypes.Structure):
         ("kind", ctypes.c_int),
         ("arg", ctypes.c_int),
         ("width", ctypes.c_int),
+        ("step", ctypes.c_int),
         ("path", ctypes.c_char * PATH_MAX),
         ("error", ctypes.c_char_p),
     ]
@@ -102,11 +103,12 @@ class TestRemote(unittest.TestCase):
 
     def test_preview(self):
         cmd = self.parse("preview 3 640\n")
-        self.assertEqual((cmd.kind, cmd.arg, cmd.width), (RC_PREVIEW, 3, 640))
+        self.assertEqual((cmd.kind, cmd.arg, cmd.width, cmd.step), (RC_PREVIEW, 3, 640, -1))
+        self.assertEqual(self.parse("preview 3 640 2\n").step, 2)
         self.assertEqual(self.parse("preview 0 1").width, 80)          # mínimo
         self.assertEqual(self.parse("preview 0 999999").width, 1280)   # máximo
         for bad in ("preview", "preview 1", "preview -1 300", "preview 1 0",
-                    "preview 1 300x", "preview 1 300 5", "preview a b"):
+                    "preview 1 300x", "preview 1 300 5x", "preview 1 300 -1", "preview 1 300 5 6", "preview a b"):
             with self.subTest(line=bad):
                 self.assertEqual(self.parse(bad).kind, RC_INVALID)
 

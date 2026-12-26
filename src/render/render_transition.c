@@ -42,7 +42,14 @@ static void render_static(Slider *s, int idx, cairo_t *cr, int w, int h) {
 }
 
 void slider_render_static(Slider *s, int idx, cairo_t *cr, int w, int h) {
+    slider_render_step(s, idx, -1, cr, w, h);
+}
+
+void slider_render_step(Slider *s, int idx, int step, cairo_t *cr, int w, int h) {
     if (!s || idx < 0 || idx >= s->n_slides) return;
+    Slide *sl = &s->slides[idx];
+    int live = sl->step;
+    sl->step = step < 0 || step > sl->npauses ? sl->npauses : step;
     int was = rendering;
     rendering = 1;   /* no tirar la cache de una transición en curso */
     SET_COLOR(cr, s->theme->bg);
@@ -50,6 +57,7 @@ void slider_render_static(Slider *s, int idx, cairo_t *cr, int w, int h) {
     cairo_fill(cr);
     render_static(s, idx, cr, w, h);
     rendering = was;
+    sl->step = live;
 }
 
 /* Dibuja ambas diapositivas en la cache. Devuelve 0 si no hay superficies. */

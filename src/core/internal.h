@@ -61,6 +61,7 @@ typedef struct {
 #define MAX_NOTES_LEN 4090   // bytes de notas por slide
 #define MAX_COLS      16      // columnas por fila de tabla
 #define MAX_IMG_CACHE 64
+#define MAX_PAUSES    32      // <!-- pause --> por slide
 
 // ── Auto-división para archivos sin separadores '---' ─────────────────────────
 #define AUTOSPLIT_MAX_CONTENT 12   // líneas no vacías antes de buscar un corte en línea vacía
@@ -153,6 +154,11 @@ typedef struct {
     char      *notes;       // NULL si no hay notas (malloc)
     int        nlines;
     int        cap_lines;
+    // <!-- pause -->: con step < npauses solo se ven las líneas anteriores a
+    // pauses[step]. Al cargar step == npauses: completa, como al exportar.
+    int        npauses;
+    int        step;
+    short      pauses[MAX_PAUSES];
     TransitionType transition;
     SlideLayout  layout;
     LayoutFields fields;
@@ -190,5 +196,18 @@ struct Slider {
 // Lee una duración en ms ("500" o "500ms", de 0 a TRANSITION_MAX_MS).
 // Devuelve 0 y no toca *out si no es válida.
 int parse_transition_ms(const char *str, int *out);
+
+// ── Navegación (navigate.c) ───────────────────────────────────────────────────
+// *cur es la diapositiva actual del llamador; dejan preparada la transición.
+
+// Pausas ya pasadas y pausas totales de una diapositiva
+int  slider_step(const struct Slider *s, int index);
+int  slider_steps(const struct Slider *s, int index);
+void slider_set_step(struct Slider *s, int index, int step);
+// Va a target (limitado al rango) y la deja en su primera parte
+void slider_goto(struct Slider *s, int *cur, int target);
+// Siguiente/anterior: primero dentro de la diapositiva. Devuelven 0 en el tope.
+int  slider_advance(struct Slider *s, int *cur);
+int  slider_retreat(struct Slider *s, int *cur);
 
 #endif // INTERNAL_H

@@ -281,8 +281,10 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
     Floats fl = {0};
     draw_logo(cr, s, content_w, time_ms, &fl);
     double logo_bottom = fl.bottom;
+    // Lo que hay tras la próxima pausa aún no se dibuja; lo anterior no se mueve
+    int shown = slide->step < slide->npauses ? slide->pauses[slide->step] : slide->nlines;
     int i = 0;
-    while (i < slide->nlines) {
+    while (i < shown) {
         const SlideLine *sl = &slide->lines[i];
         if (y >= fl.bottom) fl.left = fl.right = 0;
         double x0 = MARGIN_X + fl.left;
@@ -433,7 +435,7 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
         case LINE_IMAGE: {
             if (is_background(sl)) {   // ya dibujada; tampoco cuentan las vacías que la siguen
                 i++;
-                while (i < slide->nlines && slide->lines[i].type == LINE_EMPTY) i++;
+                while (i < shown && slide->lines[i].type == LINE_EMPTY) i++;
                 break;
             }
             ImgCache *imgc = get_image_cache(sl->text, s);
@@ -485,7 +487,7 @@ void slider_render(Slider *s, int index, cairo_t *cr, int win_w, int win_h, doub
         case LINE_TABLE_SEP: {
             int j = i;
             while (j < slide->nlines && (slide->lines[j].type == LINE_TABLE_ROW || slide->lines[j].type == LINE_TABLE_SEP)) j++;
-            y += render_table(cr, lay_body, s, (SlideLine *)slide->lines, i, j - i, x0, y, cw) + 14.0 * s->font_scale;
+            y += render_table(cr, lay_body, s, (SlideLine *)slide->lines, i, j - i, shown - i, x0, y, cw) + 14.0 * s->font_scale;
             i = j; break;
         }
         case LINE_CODE_START: {

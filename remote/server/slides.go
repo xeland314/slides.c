@@ -22,7 +22,9 @@ type Status struct {
 	Name  string   `json:"name"`
 	Slide int      `json:"slide"`
 	Count int      `json:"count"`
-	Rev   int      `json:"rev"` // cambia con el aspecto de la presentación (0 = slides antiguo)
+	Step  int      `json:"step"`  // <!-- pause --> ya pasadas en la diapositiva actual
+	Steps int      `json:"steps"` // y en total
+	Rev   int      `json:"rev"`   // cambia con el aspecto de la presentación (0 = slides antiguo)
 	Title string   `json:"title"`
 	Notes string   `json:"notes"`
 }
@@ -96,8 +98,13 @@ type Preview struct {
 // ErrPreview: slides.c está en marcha pero no pudo dar la miniatura.
 var ErrPreview = errors.New("miniatura no disponible")
 
-func (c *SlidesClient) Preview(slide, width int) (*Preview, error) {
-	line, err := c.roundTrip(fmt.Sprintf("preview %d %d", slide, width))
+// Preview pide la miniatura completa o, con step >= 0, tras esas pausas.
+func (c *SlidesClient) Preview(slide, width, step int) (*Preview, error) {
+	cmd := fmt.Sprintf("preview %d %d", slide, width)
+	if step >= 0 {
+		cmd += fmt.Sprintf(" %d", step)
+	}
+	line, err := c.roundTrip(cmd)
 	if err != nil {
 		return nil, err
 	}

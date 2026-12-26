@@ -50,6 +50,7 @@ int tabs_add(TabSet *ts, Slider *s, double now_ms) {
     Tab *t = &ts->tabs[ts->n];
     t->s = s;
     t->current = 0;
+    slider_goto(s, &t->current, 0);   // primera parte, si tiene pausas
     t->slide_start_time = now_ms;
     t->zoom = 1.0;
     t->overview = 0;

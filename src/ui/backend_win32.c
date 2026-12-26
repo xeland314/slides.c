@@ -61,23 +61,28 @@ static void toggle_fullscreen(HWND hwnd) {
     }
 }
 
-static void set_transition(int new_slide) {
-    if (g_slider && new_slide != g_current_slide) {
-        g_slider->transition_from = g_current_slide;
-        g_slider->transition_type = g_slider->slides[new_slide].transition;
-    }
+// Tras moverse: las partes de una misma diapositiva no reinician su reloj, salvo
+// en modo kiosk, que cuenta desde el último avance
+static void moved(int before, int *dirty, HWND hwnd) {
+    if (g_current_slide != before || g_slider->kiosk_interval_ms > 0)
+        g_slide_start_time = GetTickCount();
+    if (dirty) *dirty = 1;
+    InvalidateRect(hwnd, NULL, FALSE);
 }
 
 static void navigate_to(int new_slide, int *dirty, HWND hwnd) {
-    if (new_slide < 0) new_slide = 0;
-    if (new_slide >= g_n_slides) new_slide = g_n_slides - 1;
-    if (new_slide != g_current_slide) {
-        set_transition(new_slide);
-        g_current_slide = new_slide;
-        g_slide_start_time = GetTickCount();
-        if (dirty) *dirty = 1;
-        InvalidateRect(hwnd, NULL, FALSE);
-    }
+    int before = g_current_slide;
+    slider_goto(g_slider, &g_current_slide, new_slide);
+    moved(before, dirty, hwnd);
+}
+
+// Avanza (dir > 0) o retrocede una parte o una diapositiva. Devuelve 0 en el tope.
+static int navigate_step(int dir, int *dirty, HWND hwnd) {
+    int before = g_current_slide;
+    int ok = dir > 0 ? slider_advance(g_slider, &g_current_slide)
+                     : slider_retreat(g_slider, &g_current_slide);
+    if (ok) moved(before, dirty, hwnd);
+    return ok;
 }
 
 static void render_overview(HDC hdc, int w, int h) {
@@ -243,10 +248,12 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                             new_s->transition_ms_cli = 1;
                         }
 
+                        int step = slider_step(g_slider, g_current_slide);
                         slider_free(g_slider);
                         g_slider = new_s;
                         g_n_slides = slider_get_count(new_s);
                         if (g_current_slide >= g_n_slides) g_current_slide = g_n_slides - 1;
+                        slider_set_step(new_s, g_current_slide, step);
                         
                         InvalidateRect(hwnd, NULL, FALSE);
                         // Forzar refresco de notas
@@ -266,9 +273,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             // Avance automático (modo kiosk)
             if (g_slider->kiosk_interval_ms > 0 && !g_overview_active && !g_tm.open) {
                 if (GetTickCount() - g_slide_start_time >= (DWORD)g_slider->kiosk_interval_ms) {
-                    int next = g_current_slide + 1;
-                    if (next >= g_n_slides) next = 0;
-                    navigate_to(next, NULL, hwnd);
+                    if (!navigate_step(1, NULL, hwnd)) navigate_to(0, NULL, hwnd);
                 }
             }
         }
@@ -303,7 +308,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 int idx = row * cols + col;
                 if (idx >= 0 && idx < n) {
                     if (idx != g_current_slide) {
-                        g_current_slide = idx;
+                        slider_goto(g_slider, &g_current_slide, idx);
                         g_slide_start_time = GetTickCount();
                         g_last_printed_slide = -1;
                         slider_print_notes(g_slider, g_current_slide);
@@ -324,7 +329,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             ShellExecuteA(hwnd, "open", url, NULL, NULL, SW_SHOWNORMAL);
             return 0;
         }
-        navigate_to(g_current_slide - 1, &dirty, hwnd);
+        navigate_step(-1, &dirty, hwnd);
         break;
     }
     case WM_SETCURSOR: {
@@ -349,7 +354,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             InvalidateRect(hwnd, NULL, FALSE);
             return 0;
         }
-        navigate_to(g_current_slide + 1, &dirty, hwnd);
+        navigate_step(1, &dirty, hwnd);
         break;
     }
     case WM_MOUSEWHEEL: {
@@ -360,9 +365,9 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
             return 0;
         }
         if (delta > 0) {
-            navigate_to(g_current_slide - 1, &dirty, hwnd);
+            navigate_step(-1, &dirty, hwnd);
         } else if (delta < 0) {
-            navigate_to(g_current_slide + 1, &dirty, hwnd);
+            navigate_step(1, &dirty, hwnd);
         }
         break;
     }
@@ -431,7 +436,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
                 return 0;
             }
             if (new_slide >= 0 && new_slide < g_n_slides && new_slide != g_current_slide) {
-                g_current_slide = new_slide;
+                slider_goto(g_slider, &g_current_slide, new_slide);
+                g_slider->transition_type = TRANS_NONE;
                 InvalidateRect(hwnd, NULL, FALSE);
             }
             return 0;
@@ -453,13 +459,15 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) 
         case VK_ESCAPE: PostQuitMessage(0); return 0;
         case 'Q': PostQuitMessage(0); return 0;
         case VK_RIGHT: case VK_SPACE: case VK_RETURN: case VK_NEXT:
-            navigate_to(g_current_slide + 1, &dirty, hwnd);
+            navigate_step(1, &dirty, hwnd);
             break;
         case VK_LEFT: case VK_BACK: case VK_PRIOR:
-            navigate_to(g_current_slide - 1, &dirty, hwnd);
+            navigate_step(-1, &dirty, hwnd);
             break;
         case VK_HOME: navigate_to(0, &dirty, hwnd); break;
-        case VK_END: navigate_to(g_n_slides - 1, &dirty, hwnd); break;
+        case VK_END:
+            if (g_current_slide != g_n_slides - 1) navigate_to(g_n_slides - 1, &dirty, hwnd);
+            break;
         case 'F': case VK_F11:
             toggle_fullscreen(hwnd);
             dirty = 1;
@@ -493,6 +501,7 @@ static Slider* run_single(Slider *s) {
     g_slider = s;
     g_n_slides = slider_get_count(s);
     g_current_slide = 0;
+    slider_goto(s, &g_current_slide, 0);   // primera parte, si tiene pausas
     thememenu_init(&g_tm, s);
     g_start_time = GetTickCount();
     g_slide_start_time = g_start_time;

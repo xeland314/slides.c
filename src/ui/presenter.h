@@ -10,7 +10,7 @@
 typedef struct {
     cairo_surface_t *body;   /* miniaturas y notas ya dibujadas */
     unsigned rev;
-    int current, w, h;
+    int current, step, w, h;
 } PresenterView;
 
 /* Huella del aspecto de s en una vista de w x h: cambia con el archivo, su

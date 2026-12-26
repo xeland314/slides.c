@@ -82,7 +82,7 @@ func (f *fakeSlides) handle(cmd string) string {
 	}
 	st := Status{OK: errMsg == "", Error: errMsg, Root: f.root, Mode: "presenter",
 		Tabs: []string{f.file, "/fuera/x.md"}, File: &f.file, Name: filepath.Base(f.file),
-		Slide: f.slide, Count: f.count, Rev: 7, Title: "Hola", Notes: "nota"}
+		Slide: f.slide, Count: f.count, Step: 1, Steps: 2, Rev: 7, Title: "Hola", Notes: "nota"}
 	b, _ := json.Marshal(st)
 	return string(b)
 }
@@ -226,7 +226,7 @@ func TestCommands(t *testing.T) {
 	if code := e.do(t, "POST", "/api/command", map[string]string{"action": "next"}, &st); code != 200 {
 		t.Fatalf("next: %d", code)
 	}
-	if st.Slide != 1 || st.Rev != 7 || st.File != "a.md" || st.Root != filepath.Base(e.root) {
+	if st.Slide != 1 || st.Step != 1 || st.Steps != 2 || st.Rev != 7 || st.File != "a.md" || st.Root != filepath.Base(e.root) {
 		t.Fatalf("estado: %+v", st)
 	}
 	if len(st.Tabs) != 1 || st.Tabs[0] != "a.md" {
@@ -269,13 +269,16 @@ func TestPreview(t *testing.T) {
 	if e.fake.lastCmd() != "preview 2 480" {
 		t.Fatalf("comando: %s", e.fake.lastCmd())
 	}
+	if resp, _ := get("slide=2&width=480&step=1", e.token); resp.StatusCode != 200 || e.fake.lastCmd() != "preview 2 480 1" {
+		t.Errorf("con parte: %d %s", resp.StatusCode, e.fake.lastCmd())
+	}
 	if resp, _ := get("slide=2&width=480", "inventado"); resp.StatusCode != 401 {
 		t.Errorf("sin emparejar: %d", resp.StatusCode)
 	}
 	if resp, _ := get("slide=99&width=480", e.token); resp.StatusCode != 404 {
 		t.Errorf("fuera de rango: %d", resp.StatusCode)
 	}
-	for _, q := range []string{"", "slide=1", "slide=-1&width=100", "slide=1&width=0", "slide=1&width=5000", "slide=1%0Aopen&width=9"} {
+	for _, q := range []string{"", "slide=1", "slide=-1&width=100", "slide=1&width=0", "slide=1&width=5000", "slide=1&width=100&step=", "slide=1&width=100&step=-1", "slide=1%0Aopen&width=9"} {
 		if resp, _ := get(q, e.token); resp.StatusCode != 400 {
 			t.Errorf("%q: %d", q, resp.StatusCode)
 		}

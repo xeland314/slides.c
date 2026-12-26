@@ -517,6 +517,24 @@ static void layout_field(Slider *s, Slide *sl, char *t, const char *path, int nu
             num, path, t);
 }
 
+// Quita las pausas que no muestran nada nuevo: sin contenido entre dos o al
+// final, y todas en cover/end, que se dibujan de una vez.
+static void pauses_clean(Slide *sl) {
+    int kept = 0;
+    for (int i = 0; i < sl->npauses && sl->layout == LAYOUT_MARKDOWN; i++) {
+        int end = i + 1 < sl->npauses ? sl->pauses[i + 1] : sl->nlines;
+        int shows = 0;
+        for (int l = sl->pauses[i]; l < end && !shows; l++) {
+            const SlideLine *ln = &sl->lines[l];
+            // El fondo se ve desde el principio
+            shows = ln->type != LINE_EMPTY &&
+                    !(ln->type == LINE_IMAGE && ln->img_cfg && ln->img_cfg->fit == IMG_FIT_BACKGROUND);
+        }
+        if (shows) sl->pauses[kept++] = sl->pauses[i];
+    }
+    sl->npauses = sl->step = kept;
+}
+
 // Crea la diapositiva automática siguiente a la actual. Devuelve 0 si se alcanzó MAX_SLIDES.
 static int autosplit_nueva(Slider *s, int *n, AutoSplit *as, const char *subtitulo) {
     if (*n + 1 >= MAX_SLIDES || !slides_reserve(s, *n + 1)) return 0;
@@ -772,6 +790,17 @@ Slider* slider_load(const char *path) {
                         continue;
                     }
 
+                    if (strncmp(t, "<!--", 4) == 0 && strncmp(dir, "pause", 5) == 0 &&
+                        strncmp(dir + 5 + strspn(dir + 5, " "), "-->", 3) == 0) {
+                        Slide *cur = &s->slides[n];
+                        if (cur->npauses < MAX_PAUSES)
+                            cur->pauses[cur->npauses++] = (short)cur->nlines;
+                        else
+                            fprintf(stderr, "\033[1;33m[LINTER WARNING] Slide %d en %s: más de %d pausas; las demás se ignoran\033[0m\n",
+                                    n + 1, path, MAX_PAUSES);
+                        continue;
+                    }
+
                     // Check for transition directive first
                     char *trans_indicator = strstr(start, "transition:");
                     if (trans_indicator) {
@@ -899,6 +928,7 @@ Slider* slider_load(const char *path) {
     for (int idx = 0; idx < s->n_slides; idx++) {
         Slide *sl = &s->slides[idx];
         if (sl->notes) notes_put(sl, "", 0, 1, 1);
+        pauses_clean(sl);
         if (sl->nlines > 0 && sl->nlines < sl->cap_lines) {
             SlideLine *p = realloc(sl->lines, sl->nlines * sizeof(SlideLine));
             if (p) { sl->lines = p; sl->cap_lines = sl->nlines; }

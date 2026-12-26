@@ -166,7 +166,9 @@ type AppStatus struct {
 	Name    string   `json:"name"`
 	Slide   int      `json:"slide"`
 	Count   int      `json:"count"`
-	Rev     int      `json:"rev"` // cambia con el aspecto: invalida las miniaturas
+	Step    int      `json:"step"`  // pausas ya pasadas en la diapositiva
+	Steps   int      `json:"steps"` // pausas en total (0 = se muestra de una vez)
+	Rev     int      `json:"rev"`   // cambia con el aspecto: invalida las miniaturas
 	Title   string   `json:"title"`
 	Notes   string   `json:"notes"`
 	Tabs    []string `json:"tabs"` // relativas (las de fuera de la raíz se omiten)
@@ -178,7 +180,7 @@ func toAppStatus(st *Status) AppStatus {
 	}
 	a := AppStatus{
 		Running: true, Root: filepath.Base(st.Root), Mode: st.Mode,
-		Slide: st.Slide, Count: st.Count, Rev: st.Rev, Title: st.Title, Notes: st.Notes, Tabs: []string{},
+		Slide: st.Slide, Count: st.Count, Step: st.Step, Steps: st.Steps, Rev: st.Rev, Title: st.Title, Notes: st.Notes, Tabs: []string{},
 	}
 	if st.File != nil {
 		a.File = RelPath(st.Root, *st.File)
@@ -319,7 +321,15 @@ func (s *Server) handlePreview(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "preview necesita 'slide' >= 0 y 'width' de 1 a 1280")
 		return
 	}
-	p, err := s.slides.Preview(slide, width)
+	step := -1 // completa
+	if q.Has("step") {
+		var err error
+		if step, err = strconv.Atoi(q.Get("step")); err != nil || step < 0 || step > 1000 {
+			writeErr(w, http.StatusBadRequest, "'step' debe ser un número >= 0")
+			return
+		}
+	}
+	p, err := s.slides.Preview(slide, width, step)
 	switch {
 	case errors.Is(err, ErrNotRunning):
 		writeErr(w, http.StatusServiceUnavailable, err.Error())
