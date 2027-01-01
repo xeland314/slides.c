@@ -444,6 +444,13 @@ make test
 Ejecuta 717 tests unitarios y de integración (Python + ctypes sobre `slider.dll` / `libslider.so`).
 
 ```bash
+make test-lean
+```
+
+Comprueba las demostraciones del modelo en Lean 4 y lo cruza con `libslider.so` en miles de documentos
+aleatorios (necesita [elan](https://github.com/leanprover/elan); ver `formal/README.md`).
+
+```bash
 make bench
 ```
 
