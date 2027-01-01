@@ -18,14 +18,11 @@ ifeq ($(OS),Windows_NT)
     TARGET_EXE = slides.exe
     TARGET_DLL = slider.dll
 
-    # Auto-detectar directorio MSYS2 MinGW64
-    ifneq (,$(wildcard C:/msys64/mingw64/bin/gcc.exe))
-        MINGW_DIR := C:/msys64/mingw64
-    else ifneq (,$(wildcard C:/msys2/mingw64/bin/gcc.exe))
-        MINGW_DIR := C:/msys2/mingw64
-    else ifneq (,$(wildcard C:/tools/msys64/mingw64/bin/gcc.exe))
-        MINGW_DIR := C:/tools/msys64/mingw64
-    endif
+    # Auto-detectar MSYS2. Se prefiere UCRT64: MSYS2 está retirando MINGW64, que
+    # solo va primero si se compila desde su terminal.
+    MINGW_DIR := $(patsubst %/bin/gcc.exe,%,$(firstword \
+        $(foreach e,$(if $(filter MINGW64,$(MSYSTEM)),mingw64 ucrt64,ucrt64 mingw64),\
+            $(wildcard C:/msys64/$(e)/bin/gcc.exe C:/msys2/$(e)/bin/gcc.exe C:/tools/msys64/$(e)/bin/gcc.exe))))
 
     ifdef MINGW_DIR
         export PKG_CONFIG_PATH := $(MINGW_DIR)/lib/pkgconfig
@@ -36,9 +33,9 @@ ifeq ($(OS),Windows_NT)
     ifneq (,$(findstring cygwin,$(GCC_TARGET)))
         $(warning *******************************************************)
         $(warning Se detectó Cygwin GCC: $(GCC_TARGET))
-        $(warning Asegúrate de que MinGW64 esté primero en PATH :)
-        $(warning   PATH=C:\msys64\mingw64\bin;$$$$PATH)
-        $(warning O usa: make CC=C:/msys64/mingw64/bin/gcc)
+        $(warning Asegúrate de que UCRT64 esté primero en PATH :)
+        $(warning   PATH=C:\msys64\ucrt64\bin;$$$$PATH)
+        $(warning O usa: make CC=C:/msys64/ucrt64/bin/gcc)
         $(warning *******************************************************)
     endif
 else
@@ -74,7 +71,7 @@ PKG_CFLAGS := $(shell pkg-config --cflags $(PKGS) 2>/dev/null)
 PKG_LIBS   := $(shell pkg-config --libs   $(PKGS) 2>/dev/null)
 
 ifeq ($(PKG_CFLAGS),)
-    $(error pkg-config falló para: $(PKGS). Verifica que las dependencias estén instaladas y PKG_CONFIG_PATH apunte al directorio correcto (eg. C:\msys64\mingw64\lib\pkgconfig))
+    $(error pkg-config falló para: $(PKGS). Verifica que las dependencias estén instaladas y PKG_CONFIG_PATH apunte al directorio correcto (eg. C:\msys64\ucrt64\lib\pkgconfig))
 endif
 
 CFLAGS += $(PKG_CFLAGS)

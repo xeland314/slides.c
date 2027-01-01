@@ -47,9 +47,9 @@ jobs:
       - uses: msys2/setup-msys2@v2
         id: msys2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
-          install: make flex mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf mingw-w64-x86_64-cairo mingw-w64-x86_64-pango mingw-w64-x86_64-python
+          install: make flex mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-cairo mingw-w64-ucrt-x86_64-pango mingw-w64-ucrt-x86_64-python
       - name: Compilar
         run: make -j"$(nproc)"
       - name: Exportar una diapositiva
@@ -62,7 +62,7 @@ jobs:
       - name: Abrir las ventanas y capturarlas
         shell: pwsh
         run: |
-          $env:PATH = "${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;$env:PATH"
+          $env:PATH = "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin;$env:PATH"
           ./.github/scripts/captura-windows.ps1
       - uses: actions/setup-go@v7
         with:
@@ -78,7 +78,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: pwsh
         run: |
-          $env:PATH = "${{ steps.msys2.outputs.msys2-location }}\mingw64\bin;$env:PATH"
+          $env:PATH = "${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin;$env:PATH"
           ./.github/scripts/otro-usuario.ps1
       - name: Guardar las imágenes para revisar el texto
         if: ${{ !cancelled() }}

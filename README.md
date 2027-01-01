@@ -190,11 +190,11 @@ sudo apt install flex libcairo2-dev libpango1.0-dev libx11-dev \
 `make` incluye X11 y Wayland según las bibliotecas que encuentre; con una basta. Para elegir:
 `make X11=0` (solo Wayland) o `make WAYLAND=0` (solo X11). Tras cambiarlo, `make clean`.
 
-### Windows (MSYS2 MinGW64)
-Instala las dependencias desde la terminal MSYS2 (no PowerShell):
+### Windows (MSYS2 UCRT64)
+Instala las dependencias desde la terminal UCRT64 de MSYS2 (no PowerShell):
 ```
-pacman -S mingw-w64-x86_64-cairo mingw-w64-x86_64-pango \
-          mingw-w64-x86_64-gcc make
+pacman -S mingw-w64-ucrt-x86_64-cairo mingw-w64-ucrt-x86_64-pango \
+          mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf make flex
 ```
 
 ## Compilar
@@ -207,7 +207,8 @@ Esto produce:
 - `slides` / `slides.exe` — Presentador interactivo
 - `libslider.so` / `slider.dll` — Librería compartida (para Python ctypes)
 
-En Windows, el Makefile auto-detecta MSYS2 (`C:/msys64/mingw64`, `C:/msys2/mingw64`).
+En Windows, el Makefile auto-detecta MSYS2 (`C:/msys64/ucrt64`, `C:/msys2/ucrt64`).
+MSYS2 está retirando el entorno MINGW64 y ya no ofrece Cairo ni Pango para él.
 Si usas Cygwin GCC, el Makefile muestra una advertencia.
 
 Los nombres de archivo con caracteres fuera del idioma del sistema necesitan Windows 10 1903 o posterior.
