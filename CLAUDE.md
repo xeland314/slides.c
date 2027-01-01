@@ -11,6 +11,7 @@ Código, comentarios, mensajes de commit y textos de usuario van **en español**
 | `src/ui` | C | `backend_unix.c` (bucle de Linux/BSD) sobre `platform.h` (`platform_x11.c`, `platform_wayland.c`), `backend_win32.c`, selector, pestañas, menú de temas, `remote.c` |
 | `slider.h` | C | API pública de `libslider.so` (la usan los tests de Python) |
 | `ports/python` | Python | Tests con ctypes sobre `libslider.so` |
+| `formal` | Lean 4 | Modelo de `parse_line`, la paginación y la navegación, con demostraciones |
 | `tools/pptx2slides.py` | Python | Conversor de `.pptx` a Markdown de C-Slides, solo biblioteca estándar |
 | `remote/server` | Go 1.24 | `slides-remote`: puente HTTP/SSE ↔ socket de slides, SQLite (`modernc.org/sqlite`, sin cgo) |
 | `remote/mobile` | Flutter/Dart | App móvil (Android/iOS) |
@@ -24,6 +25,7 @@ Ejecuta los tests de **cada capa que toques**:
 ```bash
 make                          # slides + libslider.so (sin warnings: -Wall -Wextra)
 make test                     # tests de Python (incluye ports/python/test_remote.py)
+make test-lean                # si tocas parser.c o navigate.c (necesita elan)
 make remote && make test-remote        # servidor Go (o: cd remote/server && go test -race ./...)
 cd remote/mobile && flutter analyze && flutter test
 ```
@@ -61,6 +63,8 @@ Tests que fijan el contrato: `ports/python/test_remote.py`, `remote/server/serve
 - `remote.c` separa el canal (POSIX y Windows, en sus bloques `#ifdef _WIN32`) de lo común: el
   protocolo y la validación no dependen del sistema. Wine no tiene sockets Unix: en Windows se
   prueba en la CI (`test_remote_win32.py`, `otro-usuario.ps1`).
+- Un cambio de comportamiento en `parser.c` o `navigate.c` se hace también en `formal/`: si no,
+  falla `make test-lean`.
 - Las llamadas a X11 o Wayland van solo en su `platform_*.c`; `backend_unix.c` no depende de ninguno
   (`make X11=0` y `make WAYLAND=0` deben compilar).
 - Funcionalidades de Linux/BSD que no existan en Win32 deben documentarse como tales.

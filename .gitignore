@@ -31,3 +31,4 @@ src/ui/xdg-*-protocol.[ch]
 bench/bench
 remote/server/slides-remote
 remote/server/slides-remote.exe
+formal/.lake/

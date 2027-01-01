@@ -128,6 +128,15 @@ test-remote:
 test: $(TARGET_DLL) $(TARGET_EXE)
 	python3 ports/python/run_all_tests.py
 
+# --- Modelo formal en Lean 4 (formal/): demostraciones y cruce con libslider ---
+LAKE ?= $(shell command -v lake || echo "$$HOME/.elan/bin/lake")
+
+lean:
+	cd formal && $(LAKE) build
+
+test-lean: lean $(TARGET_DLL)
+	python3 ports/python/test_modelo_lean.py
+
 # --- Benchmark de memoria y rendimiento (Linux) ---
 bench/bench: bench/bench.c $(CORE_OBJ)
 	$(CC) $(CFLAGS) $^ -o $@ $(LIBS)
@@ -203,4 +212,4 @@ install: $(TARGET_EXE) slides.1
 	install -d $(DESTDIR)$(PREFIX)/share/man/man1
 	install -m 644 slides.1 $(DESTDIR)$(PREFIX)/share/man/man1/
 
-.PHONY: all clean test bench install coverage clean_coverage remote test-remote
+.PHONY: all clean test bench install coverage clean_coverage remote test-remote lean test-lean

@@ -35,6 +35,29 @@ jobs:
           make clean && make -j"$(nproc)" WAYLAND=0 CC="gcc -Werror"
           make clean && make -j"$(nproc)" X11=0 CC="gcc -Werror"
 
+  lean:
+    name: Modelo formal (Lean)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Dependencias
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends flex libcairo2-dev \
+            libpango1.0-dev libx11-dev libwayland-dev wayland-protocols libxkbcommon-dev
+      - name: Demostraciones (un sorry es un error)
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: formal
+          build: true
+          build-args: --wfail
+      - run: make -j"$(nproc)" libslider.so
+      - name: Cruzar el C con el modelo
+        run: make test-lean
+        env:
+          CASOS_LEAN: 20000
+
   windows:
     name: Compilación (Windows)
     runs-on: windows-2025

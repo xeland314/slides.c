@@ -151,6 +151,37 @@ class TestParser(unittest.TestCase):
         self.assertEqual(sl.marker.decode("utf-8"), "12.")
         self.assertEqual(sl.text.decode("utf-8"), "Numero grande")
 
+    def test_parse_num_list_markers(self):
+        for marca in ("iv.", "XII)", "123.", "z)"):
+            with self.subTest(marca=marca):
+                sl = self.cs.parse_line(marca + " texto")
+                self.assertEqual(sl.type, LineType.NUM_LIST)
+                self.assertEqual(sl.marker.decode("utf-8"), marca)
+
+    def test_parse_short_words_are_not_lists(self):
+        for texto in ("Sr. García llega hoy", "Dr. House", "Fin. Gracias", "No) así", "Sí. Claro",
+                      "1a. nota", "1234. largo"):
+            with self.subTest(texto=texto):
+                sl = self.cs.parse_line(texto)
+                self.assertEqual(sl.type, LineType.BODY)
+                self.assertEqual(sl.text.decode("utf-8"), texto)
+
+    def test_parse_nested_bullet_indentation(self):
+        for sangria, tipo in ((" ", LineType.BULLET1), ("  ", LineType.BULLET2),
+                              ("   ", LineType.BULLET2), ("    ", LineType.BULLET2),
+                              ("\t", LineType.BULLET2), ("\t\t", LineType.BULLET2)):
+            with self.subTest(sangria=sangria):
+                sl = self.cs.parse_line(sangria + "- Item")
+                self.assertEqual(sl.type, tipo)
+                self.assertEqual(sl.text.decode("utf-8"), "Item")
+
+    def test_parse_nested_tasks(self):
+        for sangria in ("  ", "    ", "\t"):
+            with self.subTest(sangria=sangria):
+                sl = self.cs.parse_line(sangria + "- [x] Hecha")
+                self.assertEqual(sl.type, LineType.TASK_CHECKED)
+                self.assertEqual(sl.text.decode("utf-8"), "Hecha")
+
     def test_parse_code_fence_start(self):
         # parse_line is a single-line parser; code fences are handled by slider_load.
         # ````c` doesn't match any specific rule, so it's treated as BODY by parse_line.

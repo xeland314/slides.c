@@ -1,0 +1,9 @@
+name = "slides-formal"
+defaultTargets = ["Slides", "slides-modelo"]
+
+[[lean_lib]]
+name = "Slides"
+
+[[lean_exe]]
+name = "slides-modelo"
+root = "Main"

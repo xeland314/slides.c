@@ -135,6 +135,20 @@ class TestAutosplit(unittest.TestCase):
         self.assertEqual(self.cs.test_get_line_type(s, 1, 0), LineType.CODE_START)
         self.assertEqual(self.cs.test_get_line_text(s, 1, 0), "python")
 
+    def test_closing_fence_at_hard_limit_leaves_no_empty_block(self):
+        # La valla de cierre llega justo al límite: no debe abrir otra diapositiva
+        s = self._load("```\n" + "x\n" * 123 + "```\n\nfin\n")
+        self.assertEqual(self.cs.get_count(s), 2)
+        self.assertEqual(self._lines(s, 0)[-1][0], LineType.CODE_END)
+        self.assertEqual(self._lines(s, 1), [(LineType.BODY, "fin")])
+
+    def test_closing_fence_dropped_keeps_next_slides(self):
+        # Un bloque de más de MAX_LINES pierde su valla de cierre, pero termina igual
+        s = self._load("# A\n```\n" + "x\n" * 130 + "```\n---\n# B\n---\n# C\n")
+        self.assertEqual(self.cs.get_count(s), 3)
+        self.assertEqual(self._lines(s, 1), [(LineType.TITLE, "B")])
+        self.assertEqual(self._lines(s, 2), [(LineType.TITLE, "C")])
+
     def test_title_with_subtitle_stays_together(self):
         s = self._load("# Portada\n\n## Subtitulo\n\ntexto\n\n## Seccion\n\nmas\n")
         self.assertEqual(self.cs.get_count(s), 2)

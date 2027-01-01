@@ -33,8 +33,8 @@ Un presentador de diapositivas minimalista y de alto rendimiento escrito en **C*
 ### Contenido Markdown
 - Títulos (`#` a `######`) con tamaños decrecientes
 - Párrafos con word-wrapping automático
-- Listas con viñetas (anidadas nivel 1 y 2)
-- Listas numeradas (`1.`, `a)`, `i)`, etc.)
+- Listas con viñetas (dos niveles: la sangría de 2 espacios o más, o un tabulador, es el segundo)
+- Listas numeradas (`1.`, `a)`, `iv)`, etc.)
 - Listas de tareas (`- [ ]` / `- [x]`)
 - Blockquotes con barra lateral
 - Imágenes PNG/JPG/GIF/BMP (auto-escalado, caché de 64 slots)
@@ -444,6 +444,13 @@ make test
 ```
 
 Ejecuta 717 tests unitarios y de integración (Python + ctypes sobre `slider.dll` / `libslider.so`).
+
+```bash
+make test-lean
+```
+
+Comprueba las demostraciones del modelo en Lean 4 y lo cruza con `libslider.so` en miles de documentos
+aleatorios (necesita [elan](https://github.com/leanprover/elan); ver `formal/README.md`).
 
 ```bash
 make bench

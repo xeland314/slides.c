@@ -46,6 +46,7 @@ ports/python/
   test_empty_warnings.py Tests de warnings para archivos vacíos/blank
   test_integration.py    Tests de integración: carga de archivos, frontmatter, propiedades
   test_visual.py         Tests visuales: exportación y renderizado con distintos temas
+  test_modelo_lean.py    Cruce con el modelo en Lean (formal/); se omite si no está compilado
 ```
 
 ## Archivos de test detallados
