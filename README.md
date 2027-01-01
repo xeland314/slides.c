@@ -208,7 +208,8 @@ Esto produce:
 - `libslider.so` / `slider.dll` — Librería compartida (para Python ctypes)
 
 En Windows, el Makefile auto-detecta MSYS2 (`C:/msys64/ucrt64`, `C:/msys2/ucrt64`).
-MSYS2 está retirando el entorno MINGW64 y ya no ofrece Cairo ni Pango para él.
+Si ya tienes Cairo y Pango en `mingw64`, también sirve: se usa si no hay `ucrt64` o si compilas desde la
+terminal MINGW64. Ya no se prueba en la CI, porque MSYS2 está retirando ese entorno y no ofrece esos paquetes.
 Si usas Cygwin GCC, el Makefile muestra una advertencia.
 
 Los nombres de archivo con caracteres fuera del idioma del sistema necesitan Windows 10 1903 o posterior.
