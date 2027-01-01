@@ -61,7 +61,7 @@ Párrafo normal con wrapping automático.
 ```markdown
 - Item de primer nivel
 - Otro item
-  - Sub-item (dos espacios + guión)
+  - Sub-item (dos espacios o más, o tabulador, + guión)
   - Otro sub-item
 ```
 
@@ -73,7 +73,8 @@ a) Alternativa A
 b) Alternativa B
 i) Sub-punto en numeración romana
 ```
-Soporta `1.`, `a)`, `i)` y variantes similares como marcador inicial de línea.
+El marcador es un número de hasta 3 cifras, una letra o un romano corto (`iv)`), seguido de `.` o `)` y un espacio.
+Otras palabras cortas no crean lista: `Sr. García` es un párrafo.
 
 ### Checklists
 ```markdown

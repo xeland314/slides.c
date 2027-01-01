@@ -56,6 +56,14 @@ static int is_table_sep2(const char *line) {
     return has_dash;
 }
 
+// Marca de lista sin su '.' o ')': número, una letra o un romano corto (iv, XII).
+// Otras palabras cortas no lo son: "Sr. García" es un párrafo.
+static int is_list_marker(const char *s, size_t n) {
+    if (n == 0 || n > 3) return 0;
+    if (strspn(s, "0123456789") >= n || strspn(s, "ivxIVX") >= n) return 1;
+    return n == 1 && ((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z'));
+}
+
 void parse_line(const char *raw, ParsedLine *out) {
     char buf[MAX_LINE_LEN];
     strncpy(buf, raw, MAX_LINE_LEN - 1);
@@ -153,13 +161,6 @@ void parse_line(const char *raw, ParsedLine *out) {
         out->ncols = n;
         return;
     }
-    // Subviñeta (dos espacios + "- ")
-    if ((strncmp(s, "  - ", 4) == 0 || strncmp(buf, "  - ", 4) == 0)) {
-        out->type = LINE_BULLET2;
-        const char *content = strstr(buf, "- ") + 2;
-        strncpy(out->text, content, MAX_LINE_LEN - 1);
-        return;
-    }
     // Checkbox (Task List)
     if (strncmp(s, "- [ ] ", 6) == 0) {
         out->type = LINE_TASK_UNCHECKED;
@@ -174,25 +175,18 @@ void parse_line(const char *raw, ParsedLine *out) {
 
     // Listas numeradas/letras: (1. a) i. etc)
     char *dot = strpbrk(s, ".)");
-    if (dot && (dot - s) < 4) { // El prefijo es corto
-        // Solo si empieza con letra o número
-        if ((*s >= '0' && *s <= '9') || (*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z')) {
-            // Verificar que sea tipo "1. " o "a) "
-            if (*(dot + 1) == ' ' || *(dot + 1) == '\t') {
-                out->type = LINE_NUM_LIST;
-                int marker_len = (int)(dot - s + 1);
-                if (marker_len > 15) marker_len = 15;
-                strncpy(out->marker, s, marker_len);
-                out->marker[marker_len] = '\0';
-                strncpy(out->text, trim(dot + 1), MAX_LINE_LEN - 1);
-                return;
-            }
-        }
+    if (dot && is_list_marker(s, dot - s) && (dot[1] == ' ' || dot[1] == '\t')) {
+        out->type = LINE_NUM_LIST;
+        size_t marker_len = dot - s + 1;
+        memcpy(out->marker, s, marker_len);
+        out->marker[marker_len] = '\0';
+        strncpy(out->text, trim(dot + 1), MAX_LINE_LEN - 1);
+        return;
     }
 
-    // Viñeta
+    // Viñeta; con sangría de dos espacios o más, o un tabulador, subviñeta
     if (strncmp(s, "- ", 2) == 0) {
-        out->type = LINE_BULLET1;
+        out->type = s - buf >= 2 || buf[0] == '\t' ? LINE_BULLET2 : LINE_BULLET1;
         strncpy(out->text, s + 2, MAX_LINE_LEN - 1);
         return;
     }
@@ -569,8 +563,9 @@ static int autosplit_antes(Slider *s, int *n, AutoSplit *as, const ParsedLine *l
 
     if (ty == LINE_EMPTY && as->at_start) return 0;
 
-    // Corte forzado (último recurso): cierra y reabre el bloque de código si hace falta
-    if (s->slides[*n].nlines >= AUTOSPLIT_HARD_LINES && *n + 1 < MAX_SLIDES) {
+    // Corte forzado (último recurso): cierra y reabre el bloque de código si hace falta.
+    // La valla de cierre cabe en el margen; cortar ahí dejaría un bloque vacío detrás.
+    if (s->slides[*n].nlines >= AUTOSPLIT_HARD_LINES && ty != LINE_CODE_END && *n + 1 < MAX_SLIDES) {
         ParsedLine ln2;
         if (in_code) {
             memset(&ln2, 0, sizeof(ln2));
@@ -872,9 +867,9 @@ Slider* slider_load(const char *path) {
                 fence.type = LINE_CODE_END;
             }
             if (as.active) autosplit_antes(s, &n, &as, &fence, in_code);
-            if (slide_store(s, &s->slides[n], &fence, &as)) {
-                in_code = !in_code;
-            }
+            // Aunque la valla no quepa: si no, el resto del archivo quedaría como código
+            slide_store(s, &s->slides[n], &fence, &as);
+            in_code = !in_code;
             continue;
         }
 
