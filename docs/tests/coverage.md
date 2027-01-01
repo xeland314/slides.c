@@ -6,7 +6,7 @@
 make coverage
 ```
 
-Este comando funciona tanto en Linux como en Windows (MSYS2 MinGW64). Genera:
+Este comando funciona tanto en Linux como en Windows (MSYS2 UCRT64). Genera:
 - En Windows: `slider_coverage.dll`
 - En Linux: `libslider_coverage.so`
 

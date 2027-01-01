@@ -71,10 +71,10 @@ sudo apt update
 sudo apt install build-essential libcairo2-dev libpango1.0-dev libx11-dev libwayland-dev wayland-protocols libxkbcommon-dev flex python3
 ```
 
-#### Windows (MSYS2 MinGW64)
-Run from the MSYS2 MinGW64 terminal (not standard PowerShell):
+#### Windows (MSYS2 UCRT64)
+Run from the MSYS2 UCRT64 terminal (not standard PowerShell):
 ```bash
-pacman -S mingw-w64-x86_64-cairo mingw-w64-x86_64-pango mingw-w64-x86_64-gcc make python3
+pacman -S mingw-w64-ucrt-x86_64-cairo mingw-w64-ucrt-x86_64-pango mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf make flex python3
 ```
 
 ### Building from Source
